@@ -2,19 +2,16 @@ import { BaseBar, IBaseBar } from './base';
 import { BarId, BarIndicatorUpdate, BarStatus } from '../../../models/presentation/bar';
 import { DomainEventType } from '../../../models/barkat/domain_event';
 import { TickerTimeframe, TimeframeInfo } from '../../../models/barkat/market/timeframe';
+import { BarkatStatus, BarkatTimeframeAnalysis, BarkatTrend } from '../../../models/barkat/market/analysis';
 import { ITimeFrameManager } from '../../../manager/barkat/market/timeframe';
 import { IBarkatManager } from '../../../manager/barkat/market/barkat';
 import { IDomManager } from '../../../manager/presentation/dom';
-import { escapeHtml } from '../../../util/html';
 import { Notifier } from '../../../util/notify';
 
 // ── Module Constants ──
 
 /** Emoji prefix displayed before the timeframe chips. */
 const EMOJI_TIMEFRAMES = '\u{1F9ED}';
-
-/** Generic click affordance hint used as the native chip tooltip. */
-const CLICK_HINT = 'Click to add/remove.';
 
 /** Namespaced jQuery event namespace for delegated bindings on this bar. */
 const EVENT_NS = 'bar-tf';
@@ -27,6 +24,44 @@ const VERDICT_GLYPHS = {
 
 /** Green tick for an unselected chip that Barkat assesses as `pass` (preferred). */
 const PREFERRED_GLYPH = '\u2705';
+
+/** Readable label and tooltip emoji for one analysis-policy trend. */
+interface TrendPresentation {
+  /** Human-readable trend name used in the tooltip. */
+  readonly label: string;
+  /** Emoji shown before the trend name. */
+  readonly emoji: string;
+}
+
+/** Readable label and tooltip emoji for each analysis-policy trend; unknown values stay undefined. */
+const TREND_PRESENTATION: Readonly<Partial<Record<BarkatTrend, TrendPresentation>>> = {
+  uptrend: { label: 'Uptrend', emoji: '\u{1F4C8}' },
+  consolidation: { label: 'Consolidation', emoji: '\u27A1\uFE0F' },
+  downtrend: { label: 'Downtrend', emoji: '\u{1F4C9}' },
+};
+
+/** Emoji for one verdict, shared by the corner badge and the chip tooltip. */
+function statusEmoji(status: BarkatStatus): string {
+  return status === 'pass' ? PREFERRED_GLYPH : VERDICT_GLYPHS[status];
+}
+
+/** Badge policy: badges mark mismatches, except an unselected preferred frame. */
+function indicatorBadge(status: BarkatStatus, isActive: boolean): string {
+  if (isActive === (status === 'pass')) {
+    return '';
+  }
+  return statusEmoji(status);
+}
+
+/** Native title lines: verdict and optional known-trend line. */
+function indicatorTitle(row: BarkatTimeframeAnalysis, isActive: boolean, trend: TrendPresentation | undefined): string {
+  const verdict = row.status === 'pass' && !isActive ? 'preferred' : row.status;
+  const lines = [`${statusEmoji(row.status)} Barkat: ${verdict}`];
+  if (trend !== undefined) {
+    lines.push(`${trend.emoji} Trend: ${trend.label}`);
+  }
+  return lines.join('\n');
+}
 
 // ── Data contract ──
 
@@ -61,8 +96,9 @@ export type ITimeFrameHandler = IBaseBar;
  * Barkat analysis is a secondary, read-only overlay delivered through the shared
  * optional-indicator lifecycle: chips paint from the selection load alone (while
  * the bar is hidden during that mandatory phase), then badges and native `title`
- * hints are updated in place once the analysis resolves — but only on chips whose
- * selection mismatches the verdict. The single authoritative policy table lives in
+   * hints are updated in place once the analysis resolves: every assessed chip with
+   * a known trend gets a decorative, aria-hidden marker token and multi-line tooltip,
+ * while the badge stays mismatch-only. The single authoritative policy table lives in
  * {@link loadIndicators}. Full analysis detail lives in
  * the side panel, so no metric-level markup is rendered here. Analysis failure is
  * quiet (no notifications) and only marks indicators unavailable through BaseBar.
@@ -136,21 +172,25 @@ export class TimeFrameBar extends BaseBar<TimeFrameBarData> implements ITimeFram
   }
 
   /**
-   * Loads the Barkat analysis for the captured ticker and emits in-place
-   * badge/title updates only for chips whose selection *mismatches* their verdict.
-   * This method owns the single authoritative badge policy for the bar:
+   * Loads Barkat analysis for the captured ticker. Every assessed row with a
+   * known trend gets a decorative aria-hidden marker token and verdict/trend tooltip;
+   * badges remain mismatch-only. Missing/unknown trends have verdict-only titles.
    *
-   * | Selected | Verdict          | Badge | Native title                                      |
-   * | -------- | ---------------- | ----- | ------------------------------------------------- |
-   * | yes      | `pass`           | none  | generic click hint (untouched)                    |
-   * | yes      | `warning`        | ⚠️    | `Selected · Barkat: warning. Click to remove.`    |
-   * | yes      | `fail`           | ❌    | `Selected · Barkat: fail. Click to remove.`       |
-   * | no       | `pass`           | ✅    | `Not selected · Barkat: preferred. Click to add.` |
-   * | no       | `warning`/`fail` | none  | generic click hint (untouched)                    |
+   * | Selected | Verdict   | Badge | Tooltip lines |
+   * | -------- | --------- | ----- | ------------- |
+   * | yes      | `pass`    | none  | `✅ Barkat: pass` / `📈 Trend: <Label>` |
+   * | yes      | `warning` | ⚠️    | `⚠️ Barkat: warning` / `📈 Trend: <Label>` |
+   * | yes      | `fail`    | ❌    | `❌ Barkat: fail` / `📈 Trend: <Label>` |
+   * | no       | `pass`    | ✅    | `✅ Barkat: preferred` / `📈 Trend: <Label>` |
+   * | no       | `warning` | none  | `⚠️ Barkat: warning` / `📈 Trend: <Label>` |
+   * | no       | `fail`    | none  | `❌ Barkat: fail` / `📈 Trend: <Label>` |
    *
-   * Matching chips are therefore left completely undecorated, and a fully matching
-   * analysis yields no updates at all. Unassessed timeframes (YR, DL) never appear
-   * as analysis rows, so they keep the generic hint too. Verdict values are
+   * LF separators render as browser tooltip lines; the trend line appears only for a
+   * known trend. Unassessed YR/DL get no tooltip. Every known trend sets the chip tooltip
+   * and a fixed token on the decorative marker; the token drives the direction
+   * styling in LESS. If trend is missing or unknown, mismatching chips retain
+   * verdict-only decoration while matching chips stay untouched. The decorative marker is
+   * `aria-hidden`. Verdict values are
    * backend-owned (see `models/barkat/market/analysis.ts`); the update shape and in-place
    * application contract belong to {@link BarIndicatorUpdate} / `BaseBar`. A
    * rejection propagates to BaseBar, which marks indicators unavailable quietly.
@@ -159,23 +199,28 @@ export class TimeFrameBar extends BaseBar<TimeFrameBarData> implements ITimeFram
    */
   protected async loadIndicators(data: TimeFrameBarData): Promise<readonly BarIndicatorUpdate[]> {
     const analysis = await this.barkatManager.getTickerAnalysis(data.ticker);
-    const activeCodes = data.activeCodes;
     const updates: BarIndicatorUpdate[] = [];
 
     for (const row of analysis.timeframes) {
-      const isActive = activeCodes.includes(row.timeframe);
-      const isPreferred = row.status === 'pass';
-      if (isActive === isPreferred) {
+      const isActive = data.activeCodes.includes(row.timeframe);
+      const trend = TREND_PRESENTATION[row.trend];
+      const mismatched = isActive !== (row.status === 'pass');
+      if (trend === undefined && !mismatched) {
         continue;
       }
-
+      const chipSelector = `.${this.bemElement('chip')}[${this.bemDataAttr('code')}="${row.timeframe}"]`;
       updates.push({
-        selector: `.${this.bemElement('chip')}[${this.bemDataAttr('code')}="${row.timeframe}"]`,
-        badge: row.status === 'pass' ? PREFERRED_GLYPH : VERDICT_GLYPHS[row.status],
-        title: isActive
-          ? `Selected \u00B7 Barkat: ${row.status}. Click to remove.`
-          : 'Not selected \u00B7 Barkat: preferred. Click to add.',
+        selector: chipSelector,
+        badge: indicatorBadge(row.status, isActive),
+        title: indicatorTitle(row, isActive, trend),
       });
+      if (trend !== undefined) {
+        updates.push({
+          selector: `${chipSelector} .${this.bemElement('chip-trend')}`,
+          badge: '',
+          title: row.trend,
+        });
+      }
     }
 
     return updates;
@@ -260,12 +305,13 @@ export class TimeFrameBar extends BaseBar<TimeFrameBarData> implements ITimeFram
   }
 
   /**
-   * Builds one chip button with its escaped native tooltip.
-   * The mismatch badge is an absolutely positioned overlay added later in place
-   * through the optional-indicator lifecycle, so the row keeps its original
-   * width and height and the chip node is never replaced.
-   * Painted chips always start from the generic hint; only mismatching chips are
-   * re-titled after the analysis resolves (see {@link loadIndicators}).
+   * Builds one chip button with an empty,
+   * decorative aria-hidden trend marker whose token drives the chip colors.
+   * The mismatch badge is an absolutely positioned overlay. The marker starts
+   * empty until analysis resolves, when its token is written in place and the
+   * chip is never replaced. Chips carry no initial tooltip; assessed chips get a
+   * verdict/trend tooltip after analysis resolves (see {@link loadIndicators}),
+   * while YR/DL never get one.
    * @param code - Timeframe code (YR, SMN, etc.)
    * @param isActive - Whether this chip is currently active in the backend
    */
@@ -276,10 +322,11 @@ export class TimeFrameBar extends BaseBar<TimeFrameBarData> implements ITimeFram
       : this.bemElementModifier('chip', 'inactive');
     const codeAttr = this.bemDataAttr('code');
 
+    const trendMarker = `<span class="${this.bemElement('chip-trend')}" aria-hidden="true"></span>`;
     return [
       `<button type="button" class="${chipClass} ${stateClass}" ${codeAttr}="${code}" `,
-      `aria-pressed="${isActive ? 'true' : 'false'}" title="${escapeHtml(CLICK_HINT)}">`,
-      `${code}</button>`,
+      `aria-pressed="${isActive ? 'true' : 'false'}">`,
+      `${trendMarker}${code}</button>`,
     ].join('');
   }
 }

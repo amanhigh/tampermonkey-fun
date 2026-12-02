@@ -143,49 +143,19 @@ describe('StyleManager', () => {
   });
 
   describe('applyStyle', () => {
-    it('should apply style with correct selectors', () => {
-      const styleName = 'IDZ';
-
-      styleManager.applyStyle(styleName);
+    it('should apply only the exact matching style', () => {
+      styleManager.applyStyle('HDZ');
 
       expect(mockWaitUtil.waitJClick).toHaveBeenCalledWith(Constants.DOM.TOOLBARS.STYLE, expect.any(Function));
+      mockWaitUtil.waitJClick.mock.calls[0][1]?.();
+      expect(mockWaitUtil.waitJEE).toHaveBeenCalledWith(Constants.DOM.TOOLBARS.STYLE_ITEM, expect.any(Function));
+      const filter = jest.fn(() => ({ click: jest.fn() }));
+      mockWaitUtil.waitJEE.mock.calls[0][1]?.({ filter } as any);
 
-      // Test the callback function
-      const callback = mockWaitUtil.waitJClick.mock.calls[0][1];
-      if (callback) {
-        callback();
-        expect(mockWaitUtil.waitJClick).toHaveBeenCalledWith(
-          `${Constants.DOM.TOOLBARS.STYLE_ITEM}:contains(${styleName})`
-        );
-      }
-    });
-
-    it('should handle special characters in style name', () => {
-      const styleName = 'VH-DZ';
-
-      styleManager.applyStyle(styleName);
-
-      const callback = mockWaitUtil.waitJClick.mock.calls[0][1];
-      if (callback) {
-        callback();
-        expect(mockWaitUtil.waitJClick).toHaveBeenCalledWith(
-          `${Constants.DOM.TOOLBARS.STYLE_ITEM}:contains(${styleName})`
-        );
-      }
-    });
-
-    it('should handle empty style name', () => {
-      const styleName = '';
-
-      styleManager.applyStyle(styleName);
-
-      expect(mockWaitUtil.waitJClick).toHaveBeenCalledWith(Constants.DOM.TOOLBARS.STYLE, expect.any(Function));
-
-      const callback = mockWaitUtil.waitJClick.mock.calls[0][1];
-      if (callback) {
-        callback();
-        expect(mockWaitUtil.waitJClick).toHaveBeenCalledWith(`${Constants.DOM.TOOLBARS.STYLE_ITEM}:contains()`);
-      }
+      const matches = filter.mock.calls[0][0];
+      expect(matches(0, { textContent: 'HDZ' })).toBe(true);
+      expect(matches(1, { textContent: 'VHDZ' })).toBe(false);
+      expect(matches(2, { textContent: null })).toBe(false);
     });
   });
 
@@ -325,7 +295,7 @@ describe('StyleManager', () => {
 
       // Get the callback and test it throws error
       const callback = mockWaitUtil.waitJClick.mock.calls[0][1];
-      mockWaitUtil.waitJClick.mockImplementation(() => {
+      mockWaitUtil.waitJEE.mockImplementation(() => {
         throw error;
       });
 

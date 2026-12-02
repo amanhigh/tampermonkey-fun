@@ -26,17 +26,14 @@ const BADGE_CLASS = BAR_INDICATOR_BADGE_CLASS;
 const INDICATORS_LOADING_LABEL = 'Loading indicators';
 const INDICATORS_UNAVAILABLE_LABEL = 'Indicators unavailable';
 
-/** Generic click hint used as the native chip tooltip. */
-const CLICK_HINT = 'Click to add/remove.';
-
 /** Native tooltip for a selected chip whose Barkat verdict is `warning`. */
-const TITLE_SELECTED_WARNING = 'Selected \u00B7 Barkat: warning. Trend: Consolidation. Click to remove.';
+const TITLE_SELECTED_WARNING = '\u26A0\uFE0F Barkat: warning\n\u27A1\uFE0F Trend: Consolidation';
 
 /** Native tooltip for a selected chip whose Barkat verdict is `fail`. */
-const TITLE_SELECTED_FAIL = 'Selected \u00B7 Barkat: fail. Trend: Consolidation. Click to remove.';
+const TITLE_SELECTED_FAIL = '\u274C Barkat: fail\n\u27A1\uFE0F Trend: Consolidation';
 
 /** Native tooltip for an unselected chip whose Barkat verdict is `pass`. */
-const TITLE_UNSELECTED_PASS = 'Not selected \u00B7 Barkat: preferred. Trend: Consolidation. Click to add.';
+const TITLE_UNSELECTED_PASS = '\u2705 Barkat: preferred\n\u27A1\uFE0F Trend: Consolidation';
 
 /** BEM class names expected from the finalized BaseBar/TimeFrameBar contract. */
 const BEM = {
@@ -67,13 +64,18 @@ interface ChipState {
   title?: string;
   /** Latest badge text; `null` means no badge node is attached. */
   badge: string | null;
-  classes: string[];
-  accessibleLabel?: string;
+}
+
+/** Observable title state of one chip's decorative trend marker. */
+interface TrendState {
+  /** Latest marker title token; undefined until analysis resolves. */
+  title?: string;
 }
 
 let mockRootEl: any;
 let mockMarkerEl: any;
 let chipEls: Map<string, any>;
+let trendEls: Map<string, any>;
 let rootAttrs: Map<string, string>;
 let markerHtml: string[];
 
@@ -98,6 +100,15 @@ function chipSelector(code: TickerTimeframe): string {
   return `.${BEM.CHIP}[data-tf-code="${code}"]`;
 }
 
+/** Selector for one chip's decorative trend marker. */
+function trendSelector(code: TickerTimeframe): string {
+  return `${chipSelector(code)} .aman-tf-bar__chip-trend`;
+}
+/** Observable title state of one chip's decorative trend marker. */
+function trendState(code: TickerTimeframe): TrendState {
+  return trendEls.get(trendSelector(code)).__state as TrendState;
+}
+
 /** Mock chip whose badge presence and title can be observed across updates. */
 function createChipMock(state: ChipState): any {
   const badgeEl: any = {
@@ -119,20 +130,31 @@ function createChipMock(state: ChipState): any {
     if (name === 'title' && value !== undefined) {
       state.title = value;
     }
-    if (name === 'aria-label' && value !== undefined) state.accessibleLabel = value;
     return chip;
   });
-  chip.addClass = jest.fn((className: string) => {
-    state.classes.push(className);
-    return chip;
-  });
-  chip.find = jest.fn((selector: string) => (selector === `.${BADGE_CLASS}` ? badgeEl : createMockElement()));
+  chip.find = jest.fn((selector: string) =>
+    selector === `.${BADGE_CLASS}` ? badgeEl : createMockElement()
+  );
   chip.append = jest.fn((html: string) => {
     state.badge = html.replace(/<[^>]*>/g, '');
     return chip;
   });
   chip.__state = state;
   return chip;
+}
+
+/** Mock trend marker whose title token can be observed across updates. */
+function createTrendMock(state: TrendState): any {
+  const marker: any = createMockElement();
+  marker.__state = state;
+  marker.attr = jest.fn((name: string, value?: string) => {
+    if (name === 'title' && value !== undefined) {
+      state.title = value;
+    }
+    return marker;
+  });
+  marker.find = jest.fn(() => createMockElement());
+  return marker;
 }
 
 /** Mock chip element for one timeframe code (lives for the whole test). */
@@ -176,15 +198,15 @@ function markerAttr(name: string): string | undefined {
 
 /**
  * Simulates a root repaint: content markup replaces the previous children, so any
- * badge appended earlier disappears and every chip starts from its markup title.
+ * badge appended earlier disappears, every chip starts with no tooltip, and
+ * every trend marker starts empty.
  */
 function repaintChips(): void {
   for (const code of Object.values(TickerTimeframe) as TickerTimeframe[]) {
     const state = chipState(code);
     state.badge = null;
-    state.title = CLICK_HINT;
-    state.classes = [];
-    state.accessibleLabel = undefined;
+    state.title = undefined;
+    trendState(code).title = undefined;
   }
 }
 
@@ -193,10 +215,16 @@ function wireDom(): void {
   rootAttrs = new Map<string, string>();
   markerHtml = [];
   mockMarkerEl = createMarkerMock();
+  trendEls = new Map(
+    (Object.values(TickerTimeframe) as TickerTimeframe[]).map((code) => [
+      trendSelector(code),
+      createTrendMock({}),
+    ])
+  );
   chipEls = new Map(
     (Object.values(TickerTimeframe) as TickerTimeframe[]).map((code) => [
       chipSelector(code),
-      createChipMock({ badge: null, title: CLICK_HINT, classes: [] }),
+      createChipMock({ badge: null }),
     ])
   );
 
@@ -208,7 +236,7 @@ function wireDom(): void {
   });
   mockRootEl.find = jest.fn((selector: string) => {
     if (selector === MARKER_SELECTOR) return mockMarkerEl;
-    return chipEls.get(selector) ?? createMockElement();
+    return trendEls.get(selector) ?? chipEls.get(selector) ?? createMockElement();
   });
   mockRootEl.html = jest.fn((html?: string) => {
     // Non-empty content replaces the children; '' only clears (bar stays hidden)
@@ -461,14 +489,14 @@ describe('TimeFrameBar', () => {
       expect(html).toContain(BEM.INACTIVE);
     });
 
-    it('should expose an escaped native title hint and no custom tooltip markup', async () => {
+    it('should render the trend marker without an initial tooltip or custom tooltip markup', async () => {
       const bar = createBar();
       await bar.refresh();
 
       const html = lastHtml();
 
-      // Unassessed YR keeps the generic click hint
-      expect(chipHtml(html, TickerTimeframe.YR)).toContain(`title="${CLICK_HINT}"`);
+      expect(chipHtml(html, TickerTimeframe.YR)).not.toContain('title=');
+      expect(chipHtml(html, TickerTimeframe.YR)).toContain('<span class="aman-tf-bar__chip-trend" aria-hidden="true"></span>');
       expect(html).not.toContain('role="tooltip"');
       expect(html).not.toContain('aria-describedby');
       expect(html).not.toContain('__tip');
@@ -693,12 +721,11 @@ describe('TimeFrameBar', () => {
 
       const html = lastHtml();
 
-      // Chip markup with native titles is allowed; the disclosure shell is not.
+      // No initial tooltip; the disclosure shell is not rendered either.
       expect(html).toContain(BEM.CHIP);
-      expect(html).toContain('title="');
       expect(html).not.toContain('aria-expanded');
       expect(html).not.toContain('aria-controls');
-      expect(html).not.toContain('hidden');
+      expect(html).not.toContain(' hidden');
       expect(html).not.toContain('__toggle');
       expect(html).not.toContain('__details');
     });
@@ -708,12 +735,12 @@ describe('TimeFrameBar', () => {
 
   describe('Barkat badge policy', () => {
     const matrix: Array<[string, boolean, BarkatStatus, string | null, string]> = [
-      ['active + pass', true, 'pass', null, 'Selected · Barkat: pass. Trend: Consolidation. Click to remove.'],
+      ['active + pass', true, 'pass', null, '\u2705 Barkat: pass\n\u27A1\uFE0F Trend: Consolidation'],
       ['active + warning', true, 'warning', BEM.BADGE_WARNING, TITLE_SELECTED_WARNING],
       ['active + fail', true, 'fail', BEM.BADGE_FAIL, TITLE_SELECTED_FAIL],
       ['inactive + pass', false, 'pass', BEM.BADGE_PREFERRED, TITLE_UNSELECTED_PASS],
-      ['inactive + warning', false, 'warning', null, 'Not selected · Barkat: warning. Trend: Consolidation. Click to add.'],
-      ['inactive + fail', false, 'fail', null, 'Not selected · Barkat: fail. Trend: Consolidation. Click to add.'],
+      ['inactive + warning', false, 'warning', null, '\u26A0\uFE0F Barkat: warning\n\u27A1\uFE0F Trend: Consolidation'],
+      ['inactive + fail', false, 'fail', null, '\u274C Barkat: fail\n\u27A1\uFE0F Trend: Consolidation'],
     ];
 
     it.each(matrix)(
@@ -738,8 +765,7 @@ describe('TimeFrameBar', () => {
 
         const state = chipState(TickerTimeframe.TMN);
         expect(state.title).toBe(expectedTitle);
-        expect(state.classes).toContain('aman-tf-bar__chip--trend-consolidation');
-        expect(state.accessibleLabel).toBe(`TMN timeframe. ${expectedTitle}`);
+        expect(trendState(TickerTimeframe.TMN).title).toBe('consolidation');
         if (expectedBadge) {
           expect(state.badge).toBe(expectedBadge);
         } else {
@@ -764,12 +790,12 @@ describe('TimeFrameBar', () => {
       for (const code of ASSESSED) {
         expect(chipState(code).badge).toBeNull();
         expect(chipState(code).title).toContain('Trend:');
-        expect(chipState(code).classes).toContain('aman-tf-bar__chip--trend-consolidation');
+        expect(trendState(code).title).toBe('consolidation');
         expect(chipEl(code).append).not.toHaveBeenCalled();
       }
       for (const code of [TickerTimeframe.YR, TickerTimeframe.DL]) {
-        expect(chipState(code).title).toBe(CLICK_HINT);
-        expect(chipState(code).classes).toEqual([]);
+        expect(chipState(code).title).toBeUndefined();
+        expect(trendState(code).title).toBeUndefined();
       }
 
       // Indicator lifecycle settles READY with no remaining loading marker
@@ -796,21 +822,21 @@ describe('TimeFrameBar', () => {
       const bar = createBar();
       await bar.refresh();
 
-      // Unassessed YR/DL keep the generic hint, never a verdict title or badge
+      // Unassessed YR/DL have no tooltip, verdict title, or badge
       expect(chipState(TickerTimeframe.YR).badge).toBeNull();
       expect(chipState(TickerTimeframe.DL).badge).toBeNull();
-      expect(chipState(TickerTimeframe.YR).title).toBe(CLICK_HINT);
-      expect(chipState(TickerTimeframe.DL).title).toBe(CLICK_HINT);
+      expect(chipState(TickerTimeframe.YR).title).toBeUndefined();
+      expect(chipState(TickerTimeframe.DL).title).toBeUndefined();
       // Assessed rows that fail are badged only when selected, proving the overlay is live
       expect(chipState(TickerTimeframe.MN).badge).toBe(BEM.BADGE_FAIL);
       expect(chipState(TickerTimeframe.MN).title).toBe(TITLE_SELECTED_FAIL);
-      // Unselected fail rows retain the trend title/class without a mismatch badge
+      // Unselected fail rows retain the trend title/token without a mismatch badge
       expect(chipState(TickerTimeframe.SMN).badge).toBeNull();
-      expect(chipState(TickerTimeframe.SMN).title).toBe('Not selected · Barkat: fail. Trend: Consolidation. Click to add.');
-      expect(chipState(TickerTimeframe.SMN).classes).toContain('aman-tf-bar__chip--trend-consolidation');
+      expect(chipState(TickerTimeframe.SMN).title).toBe('\u274C Barkat: fail\n\u27A1\uFE0F Trend: Consolidation');
+      expect(trendState(TickerTimeframe.SMN).title).toBe('consolidation');
     });
 
-    it('should map each trend to its own class and readable title', async () => {
+    it('should map each trend to its own marker token and readable title', async () => {
       mockBarkatManager.getTickerAnalysis.mockResolvedValue(buildAnalysis('AAPL', {}, {
         [TickerTimeframe.SMN]: 'uptrend',
         [TickerTimeframe.TMN]: 'downtrend',
@@ -818,13 +844,14 @@ describe('TimeFrameBar', () => {
       const bar = createBar();
       await bar.refresh();
       const cases = [
-        [TickerTimeframe.SMN, 'uptrend', 'Uptrend'],
-        [TickerTimeframe.TMN, 'downtrend', 'Downtrend'],
-        [TickerTimeframe.MN, 'consolidation', 'Consolidation'],
+        [TickerTimeframe.SMN, 'uptrend', 'Uptrend', '\u{1F4C8}'],
+        [TickerTimeframe.TMN, 'downtrend', 'Downtrend', '\u{1F4C9}'],
+        [TickerTimeframe.MN, 'consolidation', 'Consolidation', '\u27A1\uFE0F'],
       ] as const;
-      for (const [code, trend, readable] of cases) {
-        expect(chipState(code).classes).toContain(`aman-tf-bar__chip--trend-${trend}`);
-        expect(chipState(code).title).toContain(`Trend: ${readable}.`);
+      for (const [code, trend, readable, emoji] of cases) {
+        expect(trendState(code).title).toBe(trend);
+        expect(chipState(code).title).toContain(`${emoji} Trend: ${readable}`);
+        expect(chipState(code).title?.split('\n')).toHaveLength(2);
       }
     });
 
@@ -838,10 +865,10 @@ describe('TimeFrameBar', () => {
       const bar = createBar();
       await bar.refresh();
       expect(chipState(TickerTimeframe.SMN).badge).toBe(BEM.BADGE_FAIL);
-      expect(chipState(TickerTimeframe.SMN).title).toBe('Selected · Barkat: fail. Click to remove.');
-      expect(chipState(TickerTimeframe.SMN).classes).toEqual([]);
-      expect(chipState(TickerTimeframe.SMN).accessibleLabel).toBeUndefined();
-      expect(chipState(TickerTimeframe.TMN).title).toBe('Not selected · Barkat: preferred. Click to add.');
+      expect(chipState(TickerTimeframe.SMN).title).toBe('\u274C Barkat: fail');
+      expect(chipState(TickerTimeframe.SMN).title?.split('\n')).toHaveLength(1);
+      expect(trendState(TickerTimeframe.SMN).title).toBeUndefined();
+      expect(chipState(TickerTimeframe.TMN).title).toBe('\u2705 Barkat: preferred');
     });
 
     it('should paint usable chips and a loading marker while Barkat is pending', async () => {
@@ -875,6 +902,7 @@ describe('TimeFrameBar', () => {
       await pending;
 
       expect(chipState(TickerTimeframe.TMN).badge).toBe(BEM.BADGE_FAIL);
+      expect(trendState(TickerTimeframe.TMN).title).toBe('consolidation');
       expect(mockMarkerEl.remove).toHaveBeenCalled();
       expect(rootAttrs.get('aria-busy')).toBe('false');
 
@@ -920,8 +948,8 @@ describe('TimeFrameBar', () => {
       await bar.refresh();
 
       expect(chipState(TickerTimeframe.TMN).badge).toBeNull();
-      expect(chipState(TickerTimeframe.TMN).title).toBe('Selected · Barkat: pass. Trend: Consolidation. Click to remove.');
-      expect(chipState(TickerTimeframe.TMN).classes).toContain('aman-tf-bar__chip--trend-consolidation');
+      expect(chipState(TickerTimeframe.TMN).title).toBe('\u2705 Barkat: pass\n\u27A1\uFE0F Trend: Consolidation');
+      expect(trendState(TickerTimeframe.TMN).title).toBe('consolidation');
     });
   });
 
@@ -941,14 +969,15 @@ describe('TimeFrameBar', () => {
       mockBarkatManager.getTickerAnalysis.mockRejectedValueOnce(new Error('service down'));
       await bar.refresh();
 
-      // Selection survives the failed analysis and falls back to the generic hint
+      // Selection survives the failed analysis and falls back to no tooltip
       const html = lastHtml();
       expect(html).not.toContain(BADGE_CLASS);
       const tmnChip = chipHtml(html, TickerTimeframe.TMN);
       expect(tmnChip).toContain('aria-pressed="true"');
-      expect(tmnChip).toContain(`title="${CLICK_HINT}"`);
+      expect(tmnChip).not.toContain('title=');
       expect(chipState(TickerTimeframe.TMN).badge).toBeNull();
-      expect(chipState(TickerTimeframe.TMN).title).toBe(CLICK_HINT);
+      expect(chipState(TickerTimeframe.TMN).title).toBeUndefined();
+      expect(trendState(TickerTimeframe.TMN).title).toBeUndefined();
       expect(Notifier.warn).not.toHaveBeenCalled();
     });
 
@@ -984,10 +1013,10 @@ describe('TimeFrameBar', () => {
         await bar.refresh();
 
         const html = lastHtml();
-        // All six chips paint with generic titles and no analysis decoration
+        // All six chips paint without tooltips or analysis decoration
         for (const code of Object.values(TickerTimeframe) as TickerTimeframe[]) {
           expect(chipHtml(html, code)).toContain(BEM.CHIP);
-          expect(chipState(code).title).toBe(CLICK_HINT);
+          expect(chipState(code).title).toBeUndefined();
           expect(chipState(code).badge).toBeNull();
         }
         expect(html).not.toContain(BADGE_CLASS);
@@ -1120,7 +1149,8 @@ describe('TimeFrameBar', () => {
 
       for (const code of Object.values(TickerTimeframe) as TickerTimeframe[]) {
         expect(chipState(code).badge).toBeNull();
-        expect(chipState(code).title).toBe(CLICK_HINT);
+        expect(chipState(code).title).toBeUndefined();
+        expect(trendState(code).title).toBeUndefined();
       }
       expect(mockMarkerEl.length).toBe(0);
       expect(rootAttrs.get('aria-busy')).toBe('false');
