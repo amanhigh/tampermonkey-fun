@@ -3,7 +3,7 @@ import { ITimeFrameManager } from '../../../src/manager/barkat/market/timeframe'
 import { IBarkatManager } from '../../../src/manager/barkat/market/barkat';
 import { IDomManager } from '../../../src/manager/presentation/dom';
 import { TimeframeInfo, TickerTimeframe } from '../../../src/models/barkat/market/timeframe';
-import { BarkatStatus, BarkatTickerAnalysis, BarkatTimeframe } from '../../../src/models/barkat/market/analysis';
+import { BarkatStatus, BarkatTickerAnalysis, BarkatTimeframe, BarkatTrend } from '../../../src/models/barkat/market/analysis';
 import { ISubscriber } from '../../../src/manager/core/event_bus';
 import { DomainEventType } from '../../../src/models/barkat/domain_event';
 import { Notifier } from '../../../src/util/notify';
@@ -30,13 +30,13 @@ const INDICATORS_UNAVAILABLE_LABEL = 'Indicators unavailable';
 const CLICK_HINT = 'Click to add/remove.';
 
 /** Native tooltip for a selected chip whose Barkat verdict is `warning`. */
-const TITLE_SELECTED_WARNING = 'Selected \u00B7 Barkat: warning. Click to remove.';
+const TITLE_SELECTED_WARNING = 'Selected \u00B7 Barkat: warning. Trend: Consolidation. Click to remove.';
 
 /** Native tooltip for a selected chip whose Barkat verdict is `fail`. */
-const TITLE_SELECTED_FAIL = 'Selected \u00B7 Barkat: fail. Click to remove.';
+const TITLE_SELECTED_FAIL = 'Selected \u00B7 Barkat: fail. Trend: Consolidation. Click to remove.';
 
 /** Native tooltip for an unselected chip whose Barkat verdict is `pass`. */
-const TITLE_UNSELECTED_PASS = 'Not selected \u00B7 Barkat: preferred. Click to add.';
+const TITLE_UNSELECTED_PASS = 'Not selected \u00B7 Barkat: preferred. Trend: Consolidation. Click to add.';
 
 /** BEM class names expected from the finalized BaseBar/TimeFrameBar contract. */
 const BEM = {
@@ -67,6 +67,8 @@ interface ChipState {
   title?: string;
   /** Latest badge text; `null` means no badge node is attached. */
   badge: string | null;
+  classes: string[];
+  accessibleLabel?: string;
 }
 
 let mockRootEl: any;
@@ -117,6 +119,11 @@ function createChipMock(state: ChipState): any {
     if (name === 'title' && value !== undefined) {
       state.title = value;
     }
+    if (name === 'aria-label' && value !== undefined) state.accessibleLabel = value;
+    return chip;
+  });
+  chip.addClass = jest.fn((className: string) => {
+    state.classes.push(className);
     return chip;
   });
   chip.find = jest.fn((selector: string) => (selector === `.${BADGE_CLASS}` ? badgeEl : createMockElement()));
@@ -176,6 +183,8 @@ function repaintChips(): void {
     const state = chipState(code);
     state.badge = null;
     state.title = CLICK_HINT;
+    state.classes = [];
+    state.accessibleLabel = undefined;
   }
 }
 
@@ -187,7 +196,7 @@ function wireDom(): void {
   chipEls = new Map(
     (Object.values(TickerTimeframe) as TickerTimeframe[]).map((code) => [
       chipSelector(code),
-      createChipMock({ badge: null, title: CLICK_HINT }),
+      createChipMock({ badge: null, title: CLICK_HINT, classes: [] }),
     ])
   );
 
@@ -348,13 +357,15 @@ function selectionOf(
 /** Builds a valid analysis payload with all four assessed rows. */
 function buildAnalysis(
   ticker: string,
-  statuses: Partial<Record<TickerTimeframe, BarkatStatus>> = {}
+  statuses: Partial<Record<TickerTimeframe, BarkatStatus>> = {},
+  trends: Partial<Record<TickerTimeframe, BarkatTrend>> = {}
 ): BarkatTickerAnalysis {
   return {
     ticker,
     timeframes: ASSESSED.map((timeframe) => ({
       timeframe,
       status: statuses[timeframe] ?? 'pass',
+      trend: trends[timeframe] ?? 'consolidation',
     })),
   };
 }
@@ -697,16 +708,16 @@ describe('TimeFrameBar', () => {
 
   describe('Barkat badge policy', () => {
     const matrix: Array<[string, boolean, BarkatStatus, string | null, string]> = [
-      ['active + pass', true, 'pass', null, CLICK_HINT],
+      ['active + pass', true, 'pass', null, 'Selected · Barkat: pass. Trend: Consolidation. Click to remove.'],
       ['active + warning', true, 'warning', BEM.BADGE_WARNING, TITLE_SELECTED_WARNING],
       ['active + fail', true, 'fail', BEM.BADGE_FAIL, TITLE_SELECTED_FAIL],
       ['inactive + pass', false, 'pass', BEM.BADGE_PREFERRED, TITLE_UNSELECTED_PASS],
-      ['inactive + warning', false, 'warning', null, CLICK_HINT],
-      ['inactive + fail', false, 'fail', null, CLICK_HINT],
+      ['inactive + warning', false, 'warning', null, 'Not selected · Barkat: warning. Trend: Consolidation. Click to add.'],
+      ['inactive + fail', false, 'fail', null, 'Not selected · Barkat: fail. Trend: Consolidation. Click to add.'],
     ];
 
     it.each(matrix)(
-      'should decorate only selection/verdict mismatches: %s',
+      'should apply trend to every assessed chip and mismatch badges only: %s',
       async (_label, isActive, status, expectedBadge, expectedTitle) => {
         mockTimeFrameManager.getTimeFrameInfo.mockResolvedValue(
           selectionOf(
@@ -727,19 +738,18 @@ describe('TimeFrameBar', () => {
 
         const state = chipState(TickerTimeframe.TMN);
         expect(state.title).toBe(expectedTitle);
+        expect(state.classes).toContain('aman-tf-bar__chip--trend-consolidation');
+        expect(state.accessibleLabel).toBe(`TMN timeframe. ${expectedTitle}`);
         if (expectedBadge) {
           expect(state.badge).toBe(expectedBadge);
         } else {
           expect(state.badge).toBeNull();
-          // Matching rows are never decorated: no title write, no badge lookup/append
-          expect(chipEl(TickerTimeframe.TMN).attr).not.toHaveBeenCalled();
-          expect(chipEl(TickerTimeframe.TMN).find).not.toHaveBeenCalled();
           expect(chipEl(TickerTimeframe.TMN).append).not.toHaveBeenCalled();
         }
       }
     );
 
-    it('should leave every chip undecorated when selection and verdicts all match', async () => {
+    it('should apply trends to every assessed chip when all selection and verdicts match', async () => {
       mockTimeFrameManager.getTimeFrameInfo.mockResolvedValue(selectionOf([
         TickerTimeframe.TMN, TickerTimeframe.MN, TickerTimeframe.WK,
       ]));
@@ -751,11 +761,15 @@ describe('TimeFrameBar', () => {
       const bar = createBar();
       await bar.refresh();
 
-      for (const code of Object.values(TickerTimeframe) as TickerTimeframe[]) {
+      for (const code of ASSESSED) {
         expect(chipState(code).badge).toBeNull();
-        expect(chipState(code).title).toBe(CLICK_HINT);
-        expect(chipEl(code).attr).not.toHaveBeenCalled();
+        expect(chipState(code).title).toContain('Trend:');
+        expect(chipState(code).classes).toContain('aman-tf-bar__chip--trend-consolidation');
         expect(chipEl(code).append).not.toHaveBeenCalled();
+      }
+      for (const code of [TickerTimeframe.YR, TickerTimeframe.DL]) {
+        expect(chipState(code).title).toBe(CLICK_HINT);
+        expect(chipState(code).classes).toEqual([]);
       }
 
       // Indicator lifecycle settles READY with no remaining loading marker
@@ -790,10 +804,44 @@ describe('TimeFrameBar', () => {
       // Assessed rows that fail are badged only when selected, proving the overlay is live
       expect(chipState(TickerTimeframe.MN).badge).toBe(BEM.BADGE_FAIL);
       expect(chipState(TickerTimeframe.MN).title).toBe(TITLE_SELECTED_FAIL);
-      // Unselected fail rows match the verdict: no badge and no title write
+      // Unselected fail rows retain the trend title/class without a mismatch badge
       expect(chipState(TickerTimeframe.SMN).badge).toBeNull();
-      expect(chipState(TickerTimeframe.SMN).title).toBe(CLICK_HINT);
-      expect(chipEl(TickerTimeframe.SMN).attr).not.toHaveBeenCalled();
+      expect(chipState(TickerTimeframe.SMN).title).toBe('Not selected · Barkat: fail. Trend: Consolidation. Click to add.');
+      expect(chipState(TickerTimeframe.SMN).classes).toContain('aman-tf-bar__chip--trend-consolidation');
+    });
+
+    it('should map each trend to its own class and readable title', async () => {
+      mockBarkatManager.getTickerAnalysis.mockResolvedValue(buildAnalysis('AAPL', {}, {
+        [TickerTimeframe.SMN]: 'uptrend',
+        [TickerTimeframe.TMN]: 'downtrend',
+      }));
+      const bar = createBar();
+      await bar.refresh();
+      const cases = [
+        [TickerTimeframe.SMN, 'uptrend', 'Uptrend'],
+        [TickerTimeframe.TMN, 'downtrend', 'Downtrend'],
+        [TickerTimeframe.MN, 'consolidation', 'Consolidation'],
+      ] as const;
+      for (const [code, trend, readable] of cases) {
+        expect(chipState(code).classes).toContain(`aman-tf-bar__chip--trend-${trend}`);
+        expect(chipState(code).title).toContain(`Trend: ${readable}.`);
+      }
+    });
+
+    it('should preserve verdict-only decoration for legacy rows without trends', async () => {
+      const payload = buildAnalysis('AAPL', { [TickerTimeframe.SMN]: 'fail' }) as any;
+      for (const row of payload.timeframes) delete row.trend;
+      mockBarkatManager.getTickerAnalysis.mockResolvedValue(payload);
+      mockTimeFrameManager.getTimeFrameInfo.mockResolvedValue(
+        selectionOf([TickerTimeframe.SMN, TickerTimeframe.MN, TickerTimeframe.WK])
+      );
+      const bar = createBar();
+      await bar.refresh();
+      expect(chipState(TickerTimeframe.SMN).badge).toBe(BEM.BADGE_FAIL);
+      expect(chipState(TickerTimeframe.SMN).title).toBe('Selected · Barkat: fail. Click to remove.');
+      expect(chipState(TickerTimeframe.SMN).classes).toEqual([]);
+      expect(chipState(TickerTimeframe.SMN).accessibleLabel).toBeUndefined();
+      expect(chipState(TickerTimeframe.TMN).title).toBe('Not selected · Barkat: preferred. Click to add.');
     });
 
     it('should paint usable chips and a loading marker while Barkat is pending', async () => {
@@ -872,7 +920,8 @@ describe('TimeFrameBar', () => {
       await bar.refresh();
 
       expect(chipState(TickerTimeframe.TMN).badge).toBeNull();
-      expect(chipState(TickerTimeframe.TMN).title).toBe(CLICK_HINT);
+      expect(chipState(TickerTimeframe.TMN).title).toBe('Selected · Barkat: pass. Trend: Consolidation. Click to remove.');
+      expect(chipState(TickerTimeframe.TMN).classes).toContain('aman-tf-bar__chip--trend-consolidation');
     });
   });
 

@@ -11,6 +11,11 @@
 @tf-color-wk: #60a5fa;    // Sky Blue
 @tf-color-dl: #a78bfa;    // Violet      — coolest
 
+// Barkat trend arrows
+@tf-trend-up: @tf-color-mn;
+@tf-trend-consolidation: @tf-color-smn;
+@tf-trend-down: @tf-color-yr;
+
 // Inactive / muted
 @tf-color-inactive: rgba(255, 255, 255, 0.3);
 @tf-bg-inactive: rgba(255, 255, 255, 0.06);
@@ -39,6 +44,22 @@
         font-size: 10px;
         cursor: pointer;
         transition: background 0.15s ease, color 0.15s ease, opacity 0.15s ease;
+
+        &.aman-tf-bar__chip--trend-uptrend::before {
+            content: '\2191';
+            color: @tf-trend-up;
+            margin-right: 1px;
+        }
+        &.aman-tf-bar__chip--trend-consolidation::before {
+            content: '\2192';
+            color: @tf-trend-consolidation;
+            margin-right: 1px;
+        }
+        &.aman-tf-bar__chip--trend-downtrend::before {
+            content: '\2193';
+            color: @tf-trend-down;
+            margin-right: 1px;
+        }
 
         &:focus-visible {
             outline: 1px solid rgba(255, 255, 255, 0.7);

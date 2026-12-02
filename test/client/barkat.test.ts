@@ -32,10 +32,10 @@ function buildEnvelope(ticker: string = 'INTC'): { status: 'success'; data: Bark
     data: {
       ticker,
       timeframes: [
-        { timeframe: TickerTimeframe.SMN, status: 'warning' },
-        { timeframe: TickerTimeframe.TMN, status: 'pass' },
-        { timeframe: TickerTimeframe.MN, status: 'fail' },
-        { timeframe: TickerTimeframe.WK, status: 'pass' },
+        { timeframe: TickerTimeframe.SMN, status: 'warning', trend: 'uptrend' },
+        { timeframe: TickerTimeframe.TMN, status: 'pass', trend: 'consolidation' },
+        { timeframe: TickerTimeframe.MN, status: 'fail', trend: 'downtrend' },
+        { timeframe: TickerTimeframe.WK, status: 'pass', trend: 'consolidation' },
       ],
     },
   };
