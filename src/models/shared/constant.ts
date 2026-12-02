@@ -131,8 +131,8 @@ export const Constants = Object.freeze({
     },
     TOOLBARS: {
       MAIN: 'span.tv-favorited-drawings-toolbar__widget', // Old Name: toolbarSelector
-      STYLE: 'div.floating-toolbar-react-widgets__button:first', // Old Name: styleSelector
-      STYLE_ITEM: 'span[class^=label]', // Old Name: styleItemSelector
+      STYLE: 'div[data-name="drawing-toolbar"] button[data-name="templates"]', // Old Name: styleSelector
+      STYLE_ITEM: '[data-qa-id="templates-menu"] [data-role="menuitem"] [data-label="true"]', // Old Name: styleItemSelector
       TEXT: 4, // Toolbar index for text input
     },
     ALERT_FEED: {

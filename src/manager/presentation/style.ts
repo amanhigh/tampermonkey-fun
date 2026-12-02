@@ -79,7 +79,9 @@ export class StyleManager implements IStyleManager {
     // Select style toolbar
     this.waitUtil.waitJClick(Constants.DOM.TOOLBARS.STYLE, () => {
       // Select specific style by name
-      this.waitUtil.waitJClick(`${Constants.DOM.TOOLBARS.STYLE_ITEM}:contains(${styleName})`);
+      this.waitUtil.waitJEE(Constants.DOM.TOOLBARS.STYLE_ITEM, (items) => {
+        items.filter((_, element) => element.textContent?.trim() === styleName).click();
+      });
     });
   }
 

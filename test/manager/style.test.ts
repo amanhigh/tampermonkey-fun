@@ -149,7 +149,9 @@ describe('StyleManager', () => {
       expect(mockWaitUtil.waitJClick).toHaveBeenCalledWith(Constants.DOM.TOOLBARS.STYLE, expect.any(Function));
       mockWaitUtil.waitJClick.mock.calls[0][1]?.();
       expect(mockWaitUtil.waitJEE).toHaveBeenCalledWith(Constants.DOM.TOOLBARS.STYLE_ITEM, expect.any(Function));
-      const filter = jest.fn(() => ({ click: jest.fn() }));
+      const filter = jest.fn(
+        (_predicate: (index: number, element: { textContent: string | null }) => boolean) => ({ click: jest.fn() })
+      );
       mockWaitUtil.waitJEE.mock.calls[0][1]?.({ filter } as any);
 
       const matches = filter.mock.calls[0][0];

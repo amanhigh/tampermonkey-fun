@@ -96,8 +96,8 @@ export type ITimeFrameHandler = IBaseBar;
  * Barkat analysis is a secondary, read-only overlay delivered through the shared
  * optional-indicator lifecycle: chips paint from the selection load alone (while
  * the bar is hidden during that mandatory phase), then badges and native `title`
-   * hints are updated in place once the analysis resolves: every assessed chip with
-   * a known trend gets a decorative, aria-hidden marker token and multi-line tooltip,
+ * hints are updated in place once the analysis resolves: every assessed chip with
+ * a known trend gets a decorative, aria-hidden marker token and multi-line tooltip,
  * while the badge stays mismatch-only. The single authoritative policy table lives in
  * {@link loadIndicators}. Full analysis detail lives in
  * the side panel, so no metric-level markup is rendered here. Analysis failure is
