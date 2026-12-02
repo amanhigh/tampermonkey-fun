@@ -1,5 +1,4 @@
 /* eslint-disable max-lines */
-// FIXME: Group models/manager/handler into feature sub-packages (barkat/, journal/, audit/) instead of flat files.
 import { InvestingClient, IInvestingClient } from '../client/integrations/investing';
 import { ImdbHandler, IImdbHandler } from '../handler/integrations/imdb';
 import { ISeerHandler, SeerHandler } from '../handler/integrations/seer';
@@ -290,7 +289,10 @@ export class Factory {
       Factory.getInstance('investingManager', () => new InvestingManager(Factory.client.instrument())),
 
     style: (): IStyleManager =>
-      Factory.getInstance('styleManager', () => new StyleManager(Factory.util.wait(), Factory.manager.timeFrame())),
+      Factory.getInstance(
+        'styleManager',
+        () => new StyleManager(Factory.util.wait(), Factory.manager.timeFrame(), Factory.util.observer())
+      ),
 
     recent: (): IRecentManager =>
       Factory.getInstance(

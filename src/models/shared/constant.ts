@@ -132,7 +132,11 @@ export const Constants = Object.freeze({
     TOOLBARS: {
       MAIN: 'span.tv-favorited-drawings-toolbar__widget', // Old Name: toolbarSelector
       STYLE: 'div[data-name="drawing-toolbar"] button[data-name="templates"]', // Old Name: styleSelector
+      STYLE_MENU: '[data-qa-id="templates-menu"]', // Old Name: styleMenuSelector
+      STYLE_ROW: '[data-role="menuitem"]', // Old Name: styleRowSelector
       STYLE_ITEM: '[data-qa-id="templates-menu"] [data-role="menuitem"] [data-label="true"]', // Old Name: styleItemSelector
+      STYLE_TOOLBAR: 'div[data-name="drawing-toolbar"]', // Old Name: styleToolbarSelector
+      STYLE_PORTAL: '#overlap-manager-root', // Old Name: stylePortalSelector
       TEXT: 4, // Toolbar index for text input
     },
     ALERT_FEED: {
