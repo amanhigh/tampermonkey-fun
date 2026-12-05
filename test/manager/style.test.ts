@@ -1,16 +1,79 @@
 import { StyleManager, IStyleManager } from '../../src/manager/presentation/style';
 import { ITimeFrameManager } from '../../src/manager/barkat/market/timeframe';
 import { WaitUtil } from '../../src/util/wait';
+import { IObserveUtil } from '../../src/util/observer';
 import { TickerTimeframe, Timeframe } from '../../src/models/barkat/market/timeframe';
 import { Constants } from '../../src/models/shared/constant';
 
-// Mock jQuery
-const mockJQueryElement = {
-  length: 1,
-  click: jest.fn().mockReturnThis(),
-};
+const mockJQueryElement = { length: 1, click: jest.fn().mockReturnThis() };
 const mockJQuery = jest.fn(() => mockJQueryElement);
 (global as any).$ = mockJQuery;
+
+class MockKeyboardEvent {
+  constructor(
+    public readonly type: string,
+    public readonly init: KeyboardEventInit
+  ) {}
+}
+(global as any).KeyboardEvent = MockKeyboardEvent;
+
+class MockObserver {
+  readonly disconnect = jest.fn();
+  constructor(
+    public readonly target: Element,
+    public readonly callback: () => void
+  ) {}
+}
+
+/** Records every observer the manager subscribes through the injected util. */
+const observers: MockObserver[] = [];
+const mockObserveUtil = {
+  attributeObserver: jest.fn(),
+  nodeObserver: jest.fn((target: Element, callback: () => void) => {
+    const observer = new MockObserver(target, callback);
+    observers.push(observer);
+    return observer as unknown as MutationObserver;
+  }),
+} as unknown as jest.Mocked<IObserveUtil>;
+
+type FakeLabel = { textContent: string; closest: jest.Mock };
+type FakeRow = { click: jest.Mock };
+
+let opener: { dispatchEvent: jest.Mock } | null;
+let menu: { querySelectorAll: jest.Mock } | null;
+let toolbarRoot: object | null;
+let portalRoot: object | null;
+
+const mockQuerySelector = jest.fn((selector: string) => {
+  if (selector === Constants.DOM.TOOLBARS.STYLE) return opener;
+  if (selector === Constants.DOM.TOOLBARS.STYLE_MENU) return menu;
+  if (selector === Constants.DOM.TOOLBARS.STYLE_TOOLBAR) return toolbarRoot;
+  if (selector === Constants.DOM.TOOLBARS.STYLE_PORTAL) return portalRoot;
+  return null;
+});
+(global as any).document = { querySelector: mockQuerySelector };
+
+/** Builds a template label whose `closest` returns its own clickable row. */
+const makeLabel = (text: string): FakeLabel & { row: FakeRow } => {
+  const row: FakeRow = { click: jest.fn() };
+  return { textContent: text, closest: jest.fn(() => row), row };
+};
+
+/** Opens the Templates menu with the given labels. */
+const openMenu = (...labels: FakeLabel[]): void => {
+  menu = { querySelectorAll: jest.fn(() => labels) };
+};
+
+/** Fires the observers attached to one mutated root, the way a single DOM mutation would. */
+const mutate = (root: object): void => {
+  observers
+    .filter((observer) => observer.disconnect.mock.calls.length === 0 && observer.target === root)
+    .forEach((observer) => observer.callback());
+};
+
+/** Keys dispatched to the Templates opener, in order. */
+const sentKeys = (element: { dispatchEvent: jest.Mock }): string[] =>
+  element.dispatchEvent.mock.calls.map(([event]) => (event as MockKeyboardEvent).init.key as string);
 
 describe('StyleManager', () => {
   let styleManager: IStyleManager;
@@ -19,13 +82,23 @@ describe('StyleManager', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    jest.useFakeTimers();
+    observers.length = 0;
+    opener = {
+      dispatchEvent: jest.fn((event: MockKeyboardEvent) => {
+        if (event.init.key === 'Escape') {
+          menu = null;
+        }
+      }),
+    };
+    menu = null;
+    toolbarRoot = {};
+    portalRoot = {};
+    jest.spyOn(console, 'debug').mockImplementation(() => {});
 
-    // Reset jQuery mock to default working state
     mockJQueryElement.length = 1;
     mockJQueryElement.click = jest.fn().mockReturnThis();
     mockJQuery.mockReturnValue(mockJQueryElement);
-
-    // Mock WaitUtil
     mockWaitUtil = {
       waitEE: jest.fn(),
       waitJEE: jest.fn(),
@@ -33,8 +106,6 @@ describe('StyleManager', () => {
       waitJClick: jest.fn(),
       waitInput: jest.fn(),
     } as jest.Mocked<WaitUtil>;
-
-    // Mock TimeFrameManager
     mockTimeFrameManager = {
       getTimeFrameInfo: jest.fn(),
       toggleTimeframe: jest.fn(),
@@ -43,8 +114,13 @@ describe('StyleManager', () => {
       applyTimeframe: jest.fn(),
       getCurrentConfig: jest.fn(),
     };
+    styleManager = new StyleManager(mockWaitUtil, mockTimeFrameManager, mockObserveUtil);
+  });
 
-    styleManager = new StyleManager(mockWaitUtil, mockTimeFrameManager);
+  afterEach(() => {
+    jest.clearAllTimers();
+    jest.useRealTimers();
+    jest.restoreAllMocks();
   });
 
   describe('constructor', () => {
@@ -56,51 +132,27 @@ describe('StyleManager', () => {
 
   describe('selectToolbar', () => {
     it('should select toolbar at valid index', () => {
-      const index = 3;
-      mockJQuery.mockReturnValue(mockJQueryElement);
-      mockJQueryElement.length = 1;
-
-      styleManager.selectToolbar(index);
-
-      expect(mockJQuery).toHaveBeenCalledWith(`${Constants.DOM.TOOLBARS.MAIN}:nth(${index})`);
+      styleManager.selectToolbar(3);
+      expect(mockJQuery).toHaveBeenCalledWith(`${Constants.DOM.TOOLBARS.MAIN}:nth(3)`);
       expect(mockJQueryElement.click).toHaveBeenCalledTimes(1);
     });
-
     it('should throw error for negative index', () => {
-      const index = -1;
-
-      expect(() => styleManager.selectToolbar(index)).toThrow(`Invalid toolbar index: ${index}`);
+      expect(() => styleManager.selectToolbar(-1)).toThrow('Invalid toolbar index: -1');
       expect(mockJQuery).not.toHaveBeenCalled();
     });
-
     it('should throw error for index greater than 10', () => {
-      const index = 11;
-
-      expect(() => styleManager.selectToolbar(index)).toThrow(`Invalid toolbar index: ${index}`);
+      expect(() => styleManager.selectToolbar(11)).toThrow('Invalid toolbar index: 11');
       expect(mockJQuery).not.toHaveBeenCalled();
     });
-
     it('should throw error when toolbar not found', () => {
-      const index = 5;
       mockJQuery.mockReturnValue({ ...mockJQueryElement, length: 0 });
-
-      expect(() => styleManager.selectToolbar(index)).toThrow(`Toolbar with index ${index} not found`);
-      expect(mockJQuery).toHaveBeenCalledWith(`${Constants.DOM.TOOLBARS.MAIN}:nth(${index})`);
+      expect(() => styleManager.selectToolbar(5)).toThrow('Toolbar with index 5 not found');
     });
-
     it('should handle boundary values correctly', () => {
-      // Ensure element is found for both tests
-      mockJQueryElement.length = 1;
-
-      // Test index 0 (minimum valid)
       styleManager.selectToolbar(0);
       expect(mockJQuery).toHaveBeenCalledWith(`${Constants.DOM.TOOLBARS.MAIN}:nth(0)`);
-
       jest.clearAllMocks();
-      // Reset mock to return element again
       mockJQuery.mockReturnValue(mockJQueryElement);
-
-      // Test index 10 (maximum valid)
       styleManager.selectToolbar(10);
       expect(mockJQuery).toHaveBeenCalledWith(`${Constants.DOM.TOOLBARS.MAIN}:nth(10)`);
     });
@@ -108,106 +160,145 @@ describe('StyleManager', () => {
 
   describe('applyZoneStyle', () => {
     it('should apply zone style with current timeframe style', () => {
-      const zoneType = 'DZ';
-      const mockTimeFrameConfig = { code: TickerTimeframe.DL, label: 'D', rank: 5, toolbar: 2, style: 'I' };
-      mockTimeFrameManager.getCurrentConfig.mockReturnValue(mockTimeFrameConfig);
-
-      styleManager.applyZoneStyle(zoneType);
-
-      expect(mockTimeFrameManager.getCurrentConfig).toHaveBeenCalledTimes(1);
-      expect(mockWaitUtil.waitJClick).toHaveBeenCalledWith(Constants.DOM.TOOLBARS.STYLE, expect.any(Function));
+      mockTimeFrameManager.getCurrentConfig.mockReturnValue({
+        code: TickerTimeframe.DL, label: 'D', rank: 5, toolbar: 2, style: 'I',
+      });
+      const idz = makeLabel('IDZ');
+      const isz = makeLabel('ISZ');
+      openMenu(idz, isz);
+      styleManager.applyZoneStyle('DZ');
+      expect(idz.row.click).toHaveBeenCalledTimes(1);
+      expect(isz.row.click).not.toHaveBeenCalled();
     });
-
     it('should combine different timeframe styles with zone types', () => {
-      // Test with different timeframe config
-      const zoneType = 'SZ';
-      const mockTimeFrameConfig = { code: TickerTimeframe.WK, label: 'W', rank: 4, toolbar: 3, style: 'H' };
-      mockTimeFrameManager.getCurrentConfig.mockReturnValue(mockTimeFrameConfig);
-
-      styleManager.applyZoneStyle(zoneType);
-
-      expect(mockTimeFrameManager.getCurrentConfig).toHaveBeenCalledTimes(1);
-      expect(mockWaitUtil.waitJClick).toHaveBeenCalledWith(Constants.DOM.TOOLBARS.STYLE, expect.any(Function));
-    });
-
-    it('should handle empty zone type', () => {
-      const zoneType = '';
-      const mockTimeFrameConfig = { code: TickerTimeframe.MN, label: 'M', rank: 3, toolbar: 4, style: 'VH' };
-      mockTimeFrameManager.getCurrentConfig.mockReturnValue(mockTimeFrameConfig);
-
-      styleManager.applyZoneStyle(zoneType);
-
-      expect(mockTimeFrameManager.getCurrentConfig).toHaveBeenCalledTimes(1);
-      expect(mockWaitUtil.waitJClick).toHaveBeenCalledWith(Constants.DOM.TOOLBARS.STYLE, expect.any(Function));
+      mockTimeFrameManager.getCurrentConfig.mockReturnValue({
+        code: TickerTimeframe.WK, label: 'W', rank: 4, toolbar: 3, style: 'H',
+      });
+      const hsz = makeLabel('HSZ');
+      openMenu(hsz, makeLabel('ISZ'));
+      styleManager.applyZoneStyle('SZ');
+      expect(hsz.row.click).toHaveBeenCalledTimes(1);
     });
   });
 
   describe('applyStyle', () => {
-    it('should apply style with correct selectors', () => {
-      const styleName = 'IDZ';
-
-      styleManager.applyStyle(styleName);
-
-      expect(mockWaitUtil.waitJClick).toHaveBeenCalledWith(Constants.DOM.TOOLBARS.STYLE, expect.any(Function));
-
-      // Test the callback function
-      const callback = mockWaitUtil.waitJClick.mock.calls[0][1];
-      if (callback) {
-        callback();
-        expect(mockWaitUtil.waitJClick).toHaveBeenCalledWith(
-          `${Constants.DOM.TOOLBARS.STYLE_ITEM}:contains(${styleName})`
-        );
-      }
+    it('should click the exact template row once the toolbar and menu arrive', () => {
+      opener = null;
+      const hdz = makeLabel('HDZ');
+      const vhdz = makeLabel('VHDZ');
+      styleManager.applyStyle('HDZ');
+      opener = { dispatchEvent: jest.fn() };
+      mutate(toolbarRoot!);
+      expect(sentKeys(opener)).toEqual(['ArrowDown']);
+      openMenu(hdz, vhdz);
+      mutate(portalRoot!);
+      expect(hdz.row.click).toHaveBeenCalledTimes(1);
+      expect(vhdz.row.click).not.toHaveBeenCalled();
+      expect(observers.every((observer) => observer.disconnect.mock.calls.length > 0)).toBe(true);
     });
+    it('should retry once after the drawing toolbar switches to the selected drawing', () => {
+      styleManager.applyStyle('HDZ');
+      expect(sentKeys(opener!)).toEqual(['ArrowDown']);
 
-    it('should handle special characters in style name', () => {
-      const styleName = 'VH-DZ';
+      // Portal noise before the menu exists must not spend the retry.
+      mutate(portalRoot!);
+      expect(sentKeys(opener!)).toEqual(['ArrowDown']);
 
-      styleManager.applyStyle(styleName);
+      // The toolbar still belongs to the previously selected drawing, so its menu has no zone template.
+      openMenu(makeLabel('Save Drawing Template As…'), makeLabel('All'));
+      mutate(portalRoot!);
+      expect(sentKeys(opener!)).toEqual(['ArrowDown', 'Escape']);
+      expect(menu).toBeNull();
 
-      const callback = mockWaitUtil.waitJClick.mock.calls[0][1];
-      if (callback) {
-        callback();
-        expect(mockWaitUtil.waitJClick).toHaveBeenCalledWith(
-          `${Constants.DOM.TOOLBARS.STYLE_ITEM}:contains(${styleName})`
-        );
-      }
+      // Nothing reopens the menu until the toolbar changes.
+      mutate(portalRoot!);
+      expect(sentKeys(opener!)).toEqual(['ArrowDown', 'Escape']);
+
+      // The toolbar switch is the signal to try again.
+      mutate(toolbarRoot!);
+      expect(sentKeys(opener!)).toEqual(['ArrowDown', 'Escape', 'ArrowDown']);
+
+      const hdz = makeLabel('HDZ');
+      openMenu(hdz);
+      mutate(portalRoot!);
+      expect(hdz.row.click).toHaveBeenCalledTimes(1);
+      expect(observers.every((observer) => observer.disconnect.mock.calls.length > 0)).toBe(true);
     });
+    it('should close a superseded menu and apply only the latest template', () => {
+      styleManager.applyStyle('HDZ');
+      expect(sentKeys(opener!)).toEqual(['ArrowDown']);
 
-    it('should handle empty style name', () => {
-      const styleName = '';
+      // The next hotkey arrives while the menu Barkat opened is still rendering.
+      menu = { querySelectorAll: jest.fn(() => []) };
+      styleManager.applyStyle('HSZ');
+      expect(sentKeys(opener!)).toEqual(['ArrowDown', 'Escape', 'ArrowDown']);
+      expect(menu).toBeNull();
 
-      styleManager.applyStyle(styleName);
-
-      expect(mockWaitUtil.waitJClick).toHaveBeenCalledWith(Constants.DOM.TOOLBARS.STYLE, expect.any(Function));
-
-      const callback = mockWaitUtil.waitJClick.mock.calls[0][1];
-      if (callback) {
-        callback();
-        expect(mockWaitUtil.waitJClick).toHaveBeenCalledWith(`${Constants.DOM.TOOLBARS.STYLE_ITEM}:contains()`);
-      }
+      const hdz = makeLabel('HDZ');
+      const hsz = makeLabel('HSZ');
+      openMenu(hdz, hsz);
+      mutate(portalRoot!);
+      expect(hsz.row.click).toHaveBeenCalledTimes(1);
+      expect(hdz.row.click).not.toHaveBeenCalled();
+    });
+    it('should reuse an already-open menu without touching the opener', () => {
+      const hdz = makeLabel('HDZ');
+      openMenu(hdz);
+      styleManager.applyStyle('HDZ');
+      expect(opener?.dispatchEvent).not.toHaveBeenCalled();
+      expect(hdz.row.click).toHaveBeenCalledTimes(1);
+    });
+    it('should close the menu it opened with Escape when no template row appears', () => {
+      const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+      styleManager.applyStyle('HDZ');
+      menu = { querySelectorAll: jest.fn(() => []) };
+      jest.advanceTimersByTime(1000);
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('Template not found: HDZ'));
+      expect(sentKeys(opener!)).toEqual(['ArrowDown', 'Escape']);
+    });
+    it('should not reopen anything after the attempt expires', () => {
+      jest.spyOn(console, 'warn').mockImplementation(() => {});
+      styleManager.applyStyle('HDZ');
+      jest.advanceTimersByTime(1000);
+      expect(sentKeys(opener!)).toEqual(['ArrowDown']);
+      const late = makeLabel('HDZ');
+      openMenu(late);
+      mutate(portalRoot!);
+      expect(late.row.click).not.toHaveBeenCalled();
+    });
+    it('should leave a user-opened menu alone when the template is missing', () => {
+      const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+      openMenu(makeLabel('HSZ'));
+      styleManager.applyStyle('HDZ');
+      expect(opener?.dispatchEvent).not.toHaveBeenCalled();
+      jest.advanceTimersByTime(1000);
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('menu has no matching row'));
+    });
+    it('should warn and close an owned menu that has no matching row', () => {
+      const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+      styleManager.applyStyle('HDZ');
+      openMenu(makeLabel('HSZ'));
+      mutate(portalRoot!);
+      expect(warn).not.toHaveBeenCalled();
+      jest.advanceTimersByTime(1000);
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('menu has no matching row'));
+      expect(sentKeys(opener!)).toEqual(['ArrowDown', 'Escape']);
     });
   });
 
   describe('clearAll', () => {
     it('should clear all drawings with correct sequence', () => {
       styleManager.clearAll();
-
       expect(mockWaitUtil.waitJClick).toHaveBeenCalledWith(Constants.DOM.SIDEBAR.DELETE_ARROW, expect.any(Function));
-
-      // Test the callback function
       const callback = mockWaitUtil.waitJClick.mock.calls[0][1];
       if (callback) {
         callback();
         expect(mockWaitUtil.waitJClick).toHaveBeenCalledWith(Constants.DOM.SIDEBAR.DELETE_DRAWING);
       }
     });
-
     it('should use correct selectors from constants', () => {
       styleManager.clearAll();
-
       expect(mockWaitUtil.waitJClick).toHaveBeenCalledWith(Constants.DOM.SIDEBAR.DELETE_ARROW, expect.any(Function));
-
       const callback = mockWaitUtil.waitJClick.mock.calls[0][1];
       if (callback) {
         callback();
@@ -218,133 +309,66 @@ describe('StyleManager', () => {
 
   describe('integration scenarios', () => {
     it('should handle complete workflow of selecting toolbar and applying style', () => {
-      const toolbarIndex = 2;
-      const styleName = 'HDZ';
-
-      // Ensure element is found
-      mockJQueryElement.length = 1;
-
-      // Select toolbar
-      styleManager.selectToolbar(toolbarIndex);
-
-      // Apply style
-      styleManager.applyStyle(styleName);
-
-      // Verify toolbar selection
-      expect(mockJQuery).toHaveBeenCalledWith(`${Constants.DOM.TOOLBARS.MAIN}:nth(${toolbarIndex})`);
+      const hdz = makeLabel('HDZ');
+      styleManager.selectToolbar(2);
+      openMenu(hdz);
+      styleManager.applyStyle('HDZ');
+      expect(mockJQuery).toHaveBeenCalledWith(`${Constants.DOM.TOOLBARS.MAIN}:nth(2)`);
       expect(mockJQueryElement.click).toHaveBeenCalledTimes(1);
-
-      // Verify style application
-      expect(mockWaitUtil.waitJClick).toHaveBeenCalledWith(Constants.DOM.TOOLBARS.STYLE, expect.any(Function));
+      expect(hdz.row.click).toHaveBeenCalledTimes(1);
     });
-
     it('should handle zone style application workflow', () => {
-      const zoneType = Constants.TRADING.ZONES.DEMAND;
-      const mockTimeFrameConfig = { code: TickerTimeframe.DL, label: 'D', rank: 5, toolbar: 2, style: 'I' };
-      mockTimeFrameManager.getCurrentConfig.mockReturnValue(mockTimeFrameConfig);
-
-      styleManager.applyZoneStyle(zoneType);
-
-      expect(mockTimeFrameManager.getCurrentConfig).toHaveBeenCalled();
-      expect(mockWaitUtil.waitJClick).toHaveBeenCalledWith(Constants.DOM.TOOLBARS.STYLE, expect.any(Function));
+      const idz = makeLabel('IDZ');
+      mockTimeFrameManager.getCurrentConfig.mockReturnValue({
+        code: TickerTimeframe.DL, label: 'D', rank: 5, toolbar: 2, style: 'I',
+      });
+      openMenu(idz);
+      styleManager.applyZoneStyle(Constants.TRADING.ZONES.DEMAND);
+      expect(idz.row.click).toHaveBeenCalledTimes(1);
     });
-
     it('should handle clear all followed by style application', () => {
-      const styleName = 'TST';
-
-      // Clear all drawings
+      const hdz = makeLabel('HDZ');
       styleManager.clearAll();
-
-      // Apply new style
-      styleManager.applyStyle(styleName);
-
-      // Verify both operations
+      openMenu(hdz);
+      styleManager.applyStyle('HDZ');
       expect(mockWaitUtil.waitJClick).toHaveBeenCalledWith(Constants.DOM.SIDEBAR.DELETE_ARROW, expect.any(Function));
-      expect(mockWaitUtil.waitJClick).toHaveBeenCalledWith(Constants.DOM.TOOLBARS.STYLE, expect.any(Function));
+      expect(hdz.row.click).toHaveBeenCalledTimes(1);
     });
   });
 
   describe('error handling', () => {
     beforeEach(() => {
-      // Reset mocks for error handling tests
       jest.clearAllMocks();
     });
-
-    it('should handle waitUtil errors gracefully in applyStyle', () => {
-      const error = new Error('WaitUtil failed');
-      mockWaitUtil.waitJClick.mockImplementation(() => {
-        throw error;
-      });
-
-      expect(() => styleManager.applyStyle('TEST')).toThrow('WaitUtil failed');
-    });
-
     it('should handle waitUtil errors gracefully in clearAll', () => {
-      const error = new Error('Clear all failed');
       mockWaitUtil.waitJClick.mockImplementation(() => {
-        throw error;
+        throw new Error('Clear all failed');
       });
-
       expect(() => styleManager.clearAll()).toThrow('Clear all failed');
     });
-
     it('should handle timeframe manager errors gracefully', () => {
-      const error = new Error('TimeFrame config failed');
       mockTimeFrameManager.getCurrentConfig.mockImplementation(() => {
-        throw error;
+        throw new Error('TimeFrame config failed');
       });
-
       expect(() => styleManager.applyZoneStyle('DZ')).toThrow('TimeFrame config failed');
     });
-
     it('should handle jQuery selector errors gracefully', () => {
-      const error = new Error('jQuery failed');
       mockJQuery.mockImplementation(() => {
-        throw error;
+        throw new Error('jQuery failed');
       });
-
       expect(() => styleManager.selectToolbar(1)).toThrow('jQuery failed');
     });
-
     it('should handle click errors gracefully', () => {
-      const error = new Error('Click failed');
-      // First ensure jQuery returns an element
-      const mockElement = { ...mockJQueryElement, length: 1 };
-      mockElement.click = jest.fn(() => {
-        throw error;
-      });
+      const mockElement = { ...mockJQueryElement, length: 1, click: jest.fn(() => { throw new Error('Click failed'); }) };
       mockJQuery.mockReturnValue(mockElement);
-
       expect(() => styleManager.selectToolbar(1)).toThrow('Click failed');
     });
-
-    it('should handle callback errors in applyStyle', () => {
-      const error = new Error('Style callback failed');
-
-      styleManager.applyStyle('TEST');
-
-      // Get the callback and test it throws error
-      const callback = mockWaitUtil.waitJClick.mock.calls[0][1];
-      mockWaitUtil.waitJClick.mockImplementation(() => {
-        throw error;
-      });
-
-      if (callback) {
-        expect(() => callback()).toThrow('Style callback failed');
-      }
-    });
-
     it('should handle callback errors in clearAll', () => {
-      const error = new Error('Clear callback failed');
-
       styleManager.clearAll();
-
-      // Get the callback and test it throws error
       const callback = mockWaitUtil.waitJClick.mock.calls[0][1];
       mockWaitUtil.waitJClick.mockImplementation(() => {
-        throw error;
+        throw new Error('Clear callback failed');
       });
-
       if (callback) {
         expect(() => callback()).toThrow('Clear callback failed');
       }
@@ -353,44 +377,33 @@ describe('StyleManager', () => {
 
   describe('edge cases', () => {
     beforeEach(() => {
-      // Ensure clean state for edge case tests
       jest.clearAllMocks();
       mockJQueryElement.length = 1;
       mockJQueryElement.click = jest.fn().mockReturnThis();
       mockJQuery.mockReturnValue(mockJQueryElement);
     });
-
     it('should handle multiple rapid toolbar selections', () => {
       for (let i = 0; i <= 10; i++) {
         styleManager.selectToolbar(i);
       }
-
       expect(mockJQuery).toHaveBeenCalledTimes(11);
       expect(mockJQueryElement.click).toHaveBeenCalledTimes(11);
     });
-
-    it('should handle multiple style applications', () => {
-      const styles = ['IDZ', 'HSZ', 'VHDZ', 'TST'];
-
-      styles.forEach((style) => styleManager.applyStyle(style));
-
-      expect(mockWaitUtil.waitJClick).toHaveBeenCalledTimes(styles.length);
-    });
-
     it('should handle zone style with various timeframe configurations', () => {
       const configs: Timeframe[] = [
         { code: TickerTimeframe.DL, label: 'D', rank: 5, toolbar: 1, style: 'I' },
         { code: TickerTimeframe.WK, label: 'W', rank: 4, toolbar: 2, style: 'H' },
         { code: TickerTimeframe.MN, label: 'M', rank: 3, toolbar: 3, style: 'VH' },
       ];
-
+      const labels = [makeLabel('IDZ'), makeLabel('HDZ'), makeLabel('VHDZ')];
+      openMenu(...labels);
       configs.forEach((config) => {
         mockTimeFrameManager.getCurrentConfig.mockReturnValueOnce(config);
         styleManager.applyZoneStyle('DZ');
       });
-
-      expect(mockTimeFrameManager.getCurrentConfig).toHaveBeenCalledTimes(3);
-      expect(mockWaitUtil.waitJClick).toHaveBeenCalledTimes(3);
+      labels.forEach((label) => {
+        expect(label.row.click).toHaveBeenCalledTimes(1);
+      });
     });
   });
 });

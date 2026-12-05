@@ -1,6 +1,7 @@
 import { ISearchManager } from '../../manager/integrations/search';
 import { ISeerManager } from '../../manager/integrations/seer';
 import { Constants } from '../../models/shared/constant';
+import { SEARCH_PROVIDERS, SearchProvider } from '../../models/integrations/search';
 import { escapeHtml } from '../../util/html';
 import { Notifier } from '../../util/notify';
 
@@ -8,19 +9,22 @@ import { Notifier } from '../../util/notify';
  * ISeerHandler owns the Seer sidekick panel.
  */
 export interface ISeerHandler {
-  /** Mount the Search and Delete buttons once and keep them visible only on detail routes. */
+  /**
+   * Mount the enabled provider search buttons plus the hidden-until-verified Delete
+   * button once, and keep them visible only on detail routes.
+   */
   initialize(): void;
 }
 
 /**
- * SeerHandler renders the Xstream search and Delete buttons, keeps their
- * visibility in sync with the live route, opens one Airtel Xstream search tab
- * and runs one confirmed files → requests → media deletion.
+ * SeerHandler renders the enabled provider search buttons plus the hidden-until-verified
+ * Delete button, keeps their visibility in sync with the live route, opens one search tab
+ * per click and runs one confirmed files → requests → media deletion.
  */
 export class SeerHandler implements ISeerHandler {
   private started = false;
   private busy = false;
-  private xstreamBusy = false;
+  private readonly searchBusy = new Set<string>();
   private gone = false;
   private observedPath: string | null = null;
   private generation = 0;
@@ -112,19 +116,15 @@ export class SeerHandler implements ISeerHandler {
     }
   }
 
-  /** Click handler for the Xstream search button. */
-  private readonly handleXstreamClick = (): void => {
-    void this.runXstream();
-  };
-
   /** Click handler for the Delete button. */
   private readonly handleDeleteClick = (): void => {
     void this.runDelete();
   };
 
-  /** Resolve the search url of the live route, then open it in a foreground tab. */
-  private async runXstream(): Promise<void> {
-    if (this.xstreamBusy) {
+  /** Resolve the search url of the live route for the given provider, then open it in a foreground tab. */
+  private async openSearch(provider: SearchProvider): Promise<void> {
+    const button = SEARCH_PROVIDERS[provider].button;
+    if (this.searchBusy.has(button.id)) {
       return;
     }
     const pathname = window.location.pathname;
@@ -132,28 +132,28 @@ export class SeerHandler implements ISeerHandler {
       return;
     }
 
-    this.xstreamBusy = true;
-    this.updateButton(Constants.UI.IDS.SEER.XSTREAM_BUTTON, OPENING_LABEL, true);
+    this.searchBusy.add(button.id);
+    this.updateButton(button.id, `Opening ${button.label}…`, true);
     try {
-      const url = await this.search.getXstreamUrl(pathname);
+      const url = await this.search.getUrl(provider, pathname);
       if (this.gone || window.location.pathname !== pathname) {
         return;
       }
       await (GM.openInTab as GMOpenInTab)(url, { active: true, setParent: true });
     } catch (error) {
-      this.reportXstreamFailure(pathname, error);
+      this.reportSearchFailure(button.label, pathname, error);
     } finally {
-      this.xstreamBusy = false;
-      this.updateButton(Constants.UI.IDS.SEER.XSTREAM_BUTTON, XSTREAM_LABEL, false);
+      this.searchBusy.delete(button.id);
+      this.updateButton(button.id, `▶️ ${button.label}`, false);
     }
   }
 
   /** Report a failed search lookup or tab open, only while the route is still live. */
-  private reportXstreamFailure(pathname: string, error: unknown): void {
+  private reportSearchFailure(label: string, pathname: string, error: unknown): void {
     if (this.gone || window.location.pathname !== pathname) {
       return;
     }
-    Notifier.error(escapeHtml(`Seer Xstream search failed for ${pathname}: ${toMessage(error)}`), FAILURE_TIMEOUT_MS);
+    Notifier.error(escapeHtml(`Seer ${label} search failed for ${pathname}: ${toMessage(error)}`), FAILURE_TIMEOUT_MS);
   }
 
   /** Confirm the irreversible deletion of the verified live route, then run it once. */
@@ -240,14 +240,16 @@ export class SeerHandler implements ISeerHandler {
     const panel = document.createElement('div');
     panel.id = Constants.UI.IDS.SEER.PANEL;
     panel.className = 'seer-panel';
-    panel.appendChild(
-      this.createButton(
-        Constants.UI.IDS.SEER.XSTREAM_BUTTON,
-        'seer-panel__xstream',
-        XSTREAM_LABEL,
-        this.handleXstreamClick
-      )
-    );
+    Object.values(SearchProvider)
+      .filter((provider) => SEARCH_PROVIDERS[provider].enabled)
+      .forEach((provider) => {
+        const button = SEARCH_PROVIDERS[provider].button;
+        panel.appendChild(
+          this.createButton(button.id, 'seer-panel__search', `▶️ ${button.label}`, () => {
+            void this.openSearch(provider);
+          })
+        );
+      });
     const deleteButton = this.createButton(
       Constants.UI.IDS.SEER.DELETE_BUTTON,
       'seer-panel__delete',
@@ -279,12 +281,6 @@ const REFRESH_DELAY_MS = 2000;
 
 /** Display duration of the failure notification in milliseconds. */
 const FAILURE_TIMEOUT_MS = 8000;
-
-/** Idle label of the Xstream search button. */
-const XSTREAM_LABEL = '▶️ Xtreme';
-
-/** Label shown while the Xstream search url is resolved and the tab opens. */
-const OPENING_LABEL = 'Opening Xstream…';
 
 /** Idle label of the deletion button. */
 const DELETE_LABEL = '🗑️ Delete';

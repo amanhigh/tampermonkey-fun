@@ -1,19 +1,29 @@
 // ── Timeframe Bar Styles ──
 // Dedicated bar below the display card showing clickable timeframe chips.
-// Chips use escaped native `title` tooltips; the mismatch badge is an
-// absolute overlay so it adds no layout width or height.
+// Chips use escaped native `title` tooltips; the Barkat recommendation/mismatch
+// badge is an absolute corner overlay so it adds no layout width or height.
+// Known trends color the four assessed chips (hue = direction, tint = selection)
+// while YR/DL keep the timeframe palette.
 
 // Per-timeframe active colors — Heatmap Spectrum (long = warm, short = cool)
-@tf-color-yr: #f87171;    // Coral Red   — hottest
+@tf-color-yr: #ef4444;    // Red         — hottest
 @tf-color-smn: #fb923c;   // Orange
 @tf-color-tmn: #fbbf24;   // Amber
-@tf-color-mn: #34d399;    // Emerald
+@tf-color-mn: #4caf50;    // Green
 @tf-color-wk: #60a5fa;    // Sky Blue
 @tf-color-dl: #a78bfa;    // Violet      — coolest
+
+// Barkat trend styling
+@tf-trend-up: @tf-color-mn;
+@tf-trend-consolidation: @tf-color-tmn;
+@tf-trend-down: @tf-color-yr;
 
 // Inactive / muted
 @tf-color-inactive: rgba(255, 255, 255, 0.3);
 @tf-bg-inactive: rgba(255, 255, 255, 0.06);
+
+// Badge color fallback for monochrome glyph rendering; emoji go their own way
+@tf-badge-fallback: #f8fafc;
 
 // ============================================
 // Timeframe Bar Container
@@ -35,7 +45,14 @@
         font-weight: 600;
         font-size: 10px;
         cursor: pointer;
-        transition: background 0.15s ease, color 0.15s ease, opacity 0.15s ease;
+        transition: background 0.15s ease, color 0.15s ease, opacity 0.15s ease, box-shadow 0.15s ease;
+
+        // The indicator pass writes the wire trend to this marker's title. The
+        // marker itself renders nothing; pointer-events keeps the token from
+        // producing a native tooltip while :has() reads it for the chip colors.
+        .aman-tf-bar__chip-trend {
+            pointer-events: none;
+        }
 
         &:focus-visible {
             outline: 1px solid rgba(255, 255, 255, 0.7);
@@ -50,6 +67,7 @@
             &:hover {
                 color: rgba(255, 255, 255, 0.6);
                 background: rgba(255, 255, 255, 0.10);
+                box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22);
             }
         }
 
@@ -58,7 +76,10 @@
             &.aman-tf-bar__chip[data-tf-code="@{code}"] {
                 color: @color;
                 background: fade(@color, 15%);
-                &:hover { background: fade(@color, 25%); }
+                &:hover {
+                    background: fade(@color, 25%);
+                    box-shadow: inset 0 0 0 1px fade(@color, 38%);
+                }
             }
         }
 
@@ -70,6 +91,36 @@
             .tf-active-color(WK, @tf-color-wk);    // Sky Blue
             .tf-active-color(DL, @tf-color-dl);    // Violet
         }
+
+        // Barkat trends: hue = direction, tint = selection; hover deepens the
+        // tint and strengthens the ring. Declared after the
+        // per-timeframe palette so equal-specificity rules win by source order.
+        .tf-trend(@token, @color) {
+            &:has(> .aman-tf-bar__chip-trend[title='@{token}']) {
+                &.aman-tf-bar__chip--active {
+                    color: @color;
+                    background: fade(@color, 24%);
+                    box-shadow: inset 0 0 0 1px fade(@color, 55%);
+                    &:hover {
+                        background: fade(@color, 32%);
+                        box-shadow: inset 0 0 0 1px fade(@color, 75%);
+                    }
+                }
+                &.aman-tf-bar__chip--inactive {
+                    color: fade(@color, 90%);
+                    background: fade(@color, 4%);
+                    box-shadow: inset 0 0 0 1px fade(@color, 14%);
+                    &:hover {
+                        color: @color;
+                        background: fade(@color, 10%);
+                        box-shadow: inset 0 0 0 1px fade(@color, 34%);
+                    }
+                }
+            }
+        }
+        .tf-trend(uptrend, @tf-trend-up);
+        .tf-trend(consolidation, @tf-trend-consolidation);
+        .tf-trend(downtrend, @tf-trend-down);
 
         // Loading state
         &.aman-tf-bar__chip--loading {
@@ -84,16 +135,18 @@
     // ============================================
     // Reuses the shared indicator badge class (`BAR_INDICATOR_BADGE_CLASS`)
     // already styled in `_bar.less`; only the chip corner positioning is local,
-    // so the overlay adds no layout width or height.
+    // so the overlay adds no layout width or height. The recommendation/mismatch
+    // meaning is carried by the glyph itself, so no per-verdict class is needed.
     .aman-bar__badge {
         position: absolute;
         top: -4px;
         right: -4px;
         margin: 0;
-        font-size: 8px;
+        font-size: 9px;
         line-height: 1;
         font-weight: 700;
-        color: @tf-color-tmn;
+        color: @tf-badge-fallback;
+        text-shadow: 0 0 2px rgba(0, 0, 0, 0.9);
         pointer-events: none;
     }
 }

@@ -6,12 +6,19 @@ import { Factory } from '../../src/core/factory';
 import { RunSeer, SeerApp } from '../../src/core/seer';
 import { ISearchHandler } from '../../src/handler/integrations/search';
 import { ISeerHandler } from '../../src/handler/integrations/seer';
+import { SearchProvider } from '../../src/models/integrations/search';
 
 /** Origin of the Seerr detail pages. */
 const SEERR_ORIGIN = 'http://seerr.media.lan';
 
 /** Origin of the Airtel Xstream search pages. */
 const AIRTEL_ORIGIN = 'https://www.airtelxstream.in';
+
+/** Origin of the Tata Play Binge search pages. */
+const BINGE_ORIGIN = 'https://www.tataplaybinge.com';
+
+/** Origin of the YouTube search pages. */
+const YOUTUBE_ORIGIN = 'https://www.youtube.com';
 
 /** Origin unrelated to the userscript. */
 const FOREIGN_ORIGIN = 'https://example.test';
@@ -68,7 +75,7 @@ describe('SeerApp', () => {
     installPage();
 
     seerHandler = { initialize: jest.fn() };
-    searchHandler = { searchXstream: jest.fn() };
+    searchHandler = { search: jest.fn() };
     app = new SeerApp(seerHandler, searchHandler);
   });
 
@@ -80,17 +87,39 @@ describe('SeerApp', () => {
     app.initialize();
 
     expect(seerHandler.initialize).toHaveBeenCalledTimes(1);
-    expect(searchHandler.searchXstream).not.toHaveBeenCalled();
+    expect(searchHandler.search).not.toHaveBeenCalled();
     expectPageErrorHooksUntouched();
   });
 
-  it('arms the Airtel search handler on the Airtel origin', () => {
+  it('arms the Airtel search handler on the Airtel origin even though that panel button is disabled', () => {
     visit(AIRTEL_ORIGIN);
 
     app.initialize();
 
-    expect(searchHandler.searchXstream).toHaveBeenCalledTimes(1);
+    expect(searchHandler.search).toHaveBeenCalledTimes(1);
+    expect(searchHandler.search).toHaveBeenCalledWith(SearchProvider.XSTREAM);
     expect(seerHandler.initialize).not.toHaveBeenCalled();
+    expectPageErrorHooksUntouched();
+  });
+
+  it('arms the Binge search handler on the Binge origin', () => {
+    visit(BINGE_ORIGIN);
+
+    app.initialize();
+
+    expect(searchHandler.search).toHaveBeenCalledTimes(1);
+    expect(searchHandler.search).toHaveBeenCalledWith(SearchProvider.BINGE);
+    expect(seerHandler.initialize).not.toHaveBeenCalled();
+    expectPageErrorHooksUntouched();
+  });
+
+  it('initializes neither handler on the YouTube origin', () => {
+    visit(YOUTUBE_ORIGIN);
+
+    app.initialize();
+
+    expect(seerHandler.initialize).not.toHaveBeenCalled();
+    expect(searchHandler.search).not.toHaveBeenCalled();
     expectPageErrorHooksUntouched();
   });
 
@@ -100,16 +129,20 @@ describe('SeerApp', () => {
     app.initialize();
 
     expect(seerHandler.initialize).not.toHaveBeenCalled();
-    expect(searchHandler.searchXstream).not.toHaveBeenCalled();
+    expect(searchHandler.search).not.toHaveBeenCalled();
     expectPageErrorHooksUntouched();
   });
 
-  it('selects the handler by exact origin only', () => {
-    visit(`${SEERR_ORIGIN}:8448`);
+  it.each([
+    ['the Seerr origin with a port', `${SEERR_ORIGIN}:8448`],
+    ['the Airtel origin with a port', `${AIRTEL_ORIGIN}:8448`],
+    ['the Binge origin with a port', `${BINGE_ORIGIN}:8448`],
+  ])('selects the handler by exact origin only, not %s', (_case: string, origin: string) => {
+    visit(origin);
     app.initialize();
 
     expect(seerHandler.initialize).not.toHaveBeenCalled();
-    expect(searchHandler.searchXstream).not.toHaveBeenCalled();
+    expect(searchHandler.search).not.toHaveBeenCalled();
     expectPageErrorHooksUntouched();
   });
 

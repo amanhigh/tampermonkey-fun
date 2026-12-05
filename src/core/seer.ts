@@ -2,13 +2,19 @@ import '../style/seer.less';
 import { ISearchHandler } from '../handler/integrations/search';
 import { ISeerHandler } from '../handler/integrations/seer';
 import { Constants } from '../models/shared/constant';
+import { SEARCH_PROVIDERS, SearchBehaviour, SearchProvider } from '../models/integrations/search';
 import { Factory } from './factory';
 
 /** Origin of the Seerr detail pages that carry the panel. */
 const SEERR_ORIGIN = new URL(Constants.SEER.BASE_URL).origin;
 
-/** Origin of the Airtel Xstream search pages that carry the automatic match. */
-const AIRTEL_ORIGIN = new URL(Constants.SEER.AIRTEL_BASE_URL).origin;
+/** Provider search page selected by its exact origin, keyed through the provider data. */
+const SEARCH_ORIGINS: ReadonlyMap<string, SearchProvider> = new Map(
+  Object.values(SearchProvider).flatMap((provider) => {
+    const config = SEARCH_PROVIDERS[provider];
+    return config.behaviour === SearchBehaviour.FOLLOW_MATCH ? [[config.origin, provider] as const] : [];
+  })
+);
 
 export class SeerApp {
   constructor(
@@ -20,8 +26,12 @@ export class SeerApp {
     const origin = window.location.origin;
     if (origin === SEERR_ORIGIN) {
       this.seerHandler.initialize();
-    } else if (origin === AIRTEL_ORIGIN) {
-      this.searchHandler.searchXstream();
+      return;
+    }
+
+    const provider = SEARCH_ORIGINS.get(origin);
+    if (provider !== undefined) {
+      this.searchHandler.search(provider);
     }
   }
 }

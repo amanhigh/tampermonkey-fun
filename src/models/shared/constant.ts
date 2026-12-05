@@ -91,6 +91,8 @@ export const Constants = Object.freeze({
       SEER: {
         PANEL: 'seerr-sidekick-panel',
         XSTREAM_BUTTON: 'seerr-sidekick-xstream',
+        BINGE_BUTTON: 'seerr-sidekick-binge',
+        YOUTUBE_BUTTON: 'seerr-sidekick-youtube',
         DELETE_BUTTON: 'seerr-sidekick-delete',
       },
     },
@@ -129,8 +131,12 @@ export const Constants = Object.freeze({
     },
     TOOLBARS: {
       MAIN: 'span.tv-favorited-drawings-toolbar__widget', // Old Name: toolbarSelector
-      STYLE: 'div.floating-toolbar-react-widgets__button:first', // Old Name: styleSelector
-      STYLE_ITEM: 'span[class^=label]', // Old Name: styleItemSelector
+      STYLE: 'div[data-name="drawing-toolbar"] button[data-name="templates"]', // Old Name: styleSelector
+      STYLE_MENU: '[data-qa-id="templates-menu"]', // Old Name: styleMenuSelector
+      STYLE_ROW: '[data-role="menuitem"]', // Old Name: styleRowSelector
+      STYLE_ITEM: '[data-qa-id="templates-menu"] [data-role="menuitem"] [data-label="true"]', // Old Name: styleItemSelector
+      STYLE_TOOLBAR: 'div[data-name="drawing-toolbar"]', // Old Name: styleToolbarSelector
+      STYLE_PORTAL: '#overlap-manager-root', // Old Name: stylePortalSelector
       TEXT: 4, // Toolbar index for text input
     },
     ALERT_FEED: {
@@ -239,13 +245,9 @@ Support:
     BASE_URL: 'http://barkat.app.lan/v1/api',
   },
 
-  /** Seerr media server API consumed by the Seer userscript */
+  /** Seerr media server API consumed by the Seer userscript; provider search data lives in models/search.ts */
   SEER: {
     BASE_URL: 'http://seerr.media.lan/api/v1',
-    /** Airtel Xstream origin used for title search links */
-    AIRTEL_BASE_URL: 'https://www.airtelxstream.in',
-    /** Marker appended to every Airtel Xstream url Seer opens or resolves */
-    AUTO_MARKER: '#seer-auto',
   },
 
   /** Cache configuration for manager lookups */
