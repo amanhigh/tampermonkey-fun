@@ -125,7 +125,11 @@ export class AlertHandler implements IAlertHandler {
 
   /** @inheritdoc */
   public async createAlertAtCursor(): Promise<void> {
-    const price = await this.tradingViewManager.getCursorPrice();
+    const price = this.tradingViewManager.getCursorPrice();
+    if (price === null) {
+      Notifier.warn('Unable to read cursor price');
+      return;
+    }
     await this.createAlertAndNotify(price);
   }
 
@@ -142,7 +146,11 @@ export class AlertHandler implements IAlertHandler {
 
   /** @inheritdoc */
   public async deleteAlertAtCursor(): Promise<void> {
-    const price = await this.tradingViewManager.getCursorPrice();
+    const price = this.tradingViewManager.getCursorPrice();
+    if (price === null) {
+      Notifier.warn('Unable to read cursor price');
+      return;
+    }
     await this.alertManager.deleteAlertsByPrice(price);
     Notifier.red(`❌ Alerts deleted around price: ${price}`);
   }

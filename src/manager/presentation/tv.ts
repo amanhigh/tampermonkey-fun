@@ -1,9 +1,8 @@
 import { Constants } from '../../models/shared/constant';
+import type { TradingViewChart } from '../../models/integrations/tradingview';
 import { Notifier } from '../../util/notify';
 import { IWaitUtil } from '../../util/wait';
 
-// Price and validation related constants
-const PRICE_REGEX = /-?\d{1,3}(?:,\d{3})*(?:\.\d+)?/;
 const SWIFTKEYS_TITLE_SUFFIX = ' - Barkat';
 
 // Error messages for LTP operations
@@ -23,10 +22,10 @@ export interface ITradingViewManager {
   getLastTradedPrice(): number;
 
   /**
-   * Wait for Add Alert Context Menu Option to Capture Price
-   * @returns Promise resolving to the alert price
+   * Reads the visible crosshair price from TradingView's active chart.
+   * @returns The chart-formatted price, or null when it cannot be read safely
    */
-  getCursorPrice(): Promise<number>;
+  getCursorPrice(): number | null;
 
   /**
    * Copies the given text to the clipboard and displays a message.
@@ -86,30 +85,13 @@ export class TradingViewManager implements ITradingViewManager {
   }
 
   /** @inheritdoc */
-  public parsePriceFromText(text: string): number {
-    const priceText = text.replace('Copy price', '').trim();
-    const match = PRICE_REGEX.exec(priceText);
-    if (!match) {
-      throw new Error(`Cursor Extraction Failed for '${text}'`);
+  public getCursorPrice(): number | null {
+    try {
+      const page = unsafeWindow as unknown as { TradingViewApi: { activeChart(): TradingViewChart } };
+      return this.readCursorPrice(page.TradingViewApi.activeChart());
+    } catch {
+      return null;
     }
-    const price = parseFloat(match[0].replace(/,/g, ''));
-    if (isNaN(price) || price === 0) {
-      throw new Error(`Invalid Cursor Price: ${price} in ${match[0]}`);
-    }
-    return price;
-  }
-
-  async getCursorPrice(): Promise<number> {
-    return new Promise((resolve, reject) => {
-      this.waitUtil.waitJEE(Constants.DOM.POPUPS.AUTO_ALERT, (el) => {
-        try {
-          const price = this.parsePriceFromText(el.text());
-          resolve(price);
-        } catch (error) {
-          reject(error);
-        }
-      });
-    });
   }
 
   /** @inheritdoc */
@@ -160,5 +142,30 @@ export class TradingViewManager implements ITradingViewManager {
    */
   private updateSwiftKeysCheckbox(enabled: boolean): void {
     $(`#${Constants.UI.IDS.CHECKBOXES.SWIFT}`).prop('checked', enabled);
+  }
+
+  private readCursorPrice(chart: TradingViewChart): number | null {
+    const model = chart.chartModel();
+    const crosshair = model.crosshairSource();
+    const series = model.mainSeries();
+    const pane = model.paneForSource(series);
+    const y = crosshair.originY();
+    const firstValue = series.firstValue();
+    if (crosshair.visible !== true || !crosshair.pane || crosshair.pane !== pane) {
+      return null;
+    }
+    if (!Number.isFinite(y) || !Number.isFinite(firstValue)) {
+      return null;
+    }
+    const raw = series.priceScale().coordinateToPrice(y, firstValue);
+    if (typeof raw !== 'number' || !Number.isFinite(raw)) {
+      return null;
+    }
+    const formatter = chart.priceFormatter();
+    const parsed = formatter.parse(formatter.format(raw));
+    if (!parsed.res || !Number.isFinite(parsed.value) || parsed.value <= 0) {
+      return null;
+    }
+    return parsed.value;
   }
 }

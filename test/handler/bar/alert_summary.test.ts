@@ -188,7 +188,6 @@ function createMockCategoryManager(): jest.Mocked<ICategoryManager> {
 function createMockTVManager(): jest.Mocked<ITradingViewManager> {
   return {
     getLastTradedPrice: jest.fn().mockReturnValue(200),
-    getCursorPrice: jest.fn().mockResolvedValue(0),
     clipboardCopy: jest.fn(),
     toggleFlag: jest.fn(),
   } as any;

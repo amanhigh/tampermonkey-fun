@@ -67,36 +67,9 @@ describe('TradingViewManager', () => {
     };
 
     manager = new TradingViewManager(mockWaitUtil);
-
     // Reset mock states
     mockJQueryElement.text.mockReturnValue('100.50');
     mockJQueryElement.prop.mockReturnValue(false);
-  });
-
-  describe('parsePriceFromText', () => {
-    test('extracts simple price', () => {
-      expect(manager.parsePriceFromText('Copy price 100.50')).toBe(100.5);
-    });
-
-    test('handles commas in price', () => {
-      expect(manager.parsePriceFromText('Copy price 1,234.56')).toBe(1234.56);
-    });
-
-    test('handles leading/trailing spaces', () => {
-      expect(manager.parsePriceFromText('  Copy price  123.45  ')).toBe(123.45);
-    });
-
-    test('throws error for invalid format', () => {
-      expect(() => manager.parsePriceFromText('Invalid text')).toThrow('Cursor Extraction Failed');
-    });
-
-    test('throws error for zero price', () => {
-      expect(() => manager.parsePriceFromText('Copy price 0.00')).toThrow('Invalid Cursor Price');
-    });
-
-    test('handles negative prices', () => {
-      expect(manager.parsePriceFromText('Copy price -123.45')).toBe(-123.45);
-    });
   });
 
   describe('getLastTradedPrice', () => {
@@ -172,38 +145,43 @@ describe('TradingViewManager', () => {
   });
 
   describe('getCursorPrice', () => {
-    test('should resolve with parsed price from cursor element', async () => {
-      const mockElement = { text: jest.fn(() => 'Copy price 150.75') };
-      mockWaitUtil.waitJEE.mockImplementation((_selector, callback) => {
-        callback(mockElement as any);
-      });
+    let pane: object;
+    let series: { priceScale: () => { coordinateToPrice: jest.Mock }; firstValue: () => number };
+    let crosshair: { visible: boolean; pane: object; originY: () => number };
+    let formatter: { format: (price: number) => string; parse: jest.Mock };
 
-      const result = await manager.getCursorPrice();
-
-      expect(mockWaitUtil.waitJEE).toHaveBeenCalledWith(Constants.DOM.POPUPS.AUTO_ALERT, expect.any(Function));
-      expect(result).toBe(150.75);
+    beforeEach(() => {
+      pane = {};
+      series = { priceScale: () => ({ coordinateToPrice: jest.fn(() => 101.23456) }), firstValue: () => 1 };
+      crosshair = { visible: true, pane, originY: () => 10 };
+      formatter = { format: (price: number) => price.toFixed(2), parse: jest.fn((text: string) => ({ res: true, value: Number(text) })) };
+      (globalThis as any).unsafeWindow = { TradingViewApi: { activeChart: () => ({
+        chartModel: () => ({ crosshairSource: () => crosshair, mainSeries: () => series, paneForSource: () => pane }),
+        priceFormatter: () => formatter,
+      }) } };
     });
 
-    test('should reject when price parsing fails', async () => {
-      const mockElement = { text: jest.fn(() => 'Invalid price text') };
-      mockWaitUtil.waitJEE.mockImplementation((_selector, callback) => {
-        callback(mockElement as any);
-      });
-
-      await expect(manager.getCursorPrice()).rejects.toThrow('Cursor Extraction Failed');
+    afterAll(() => {
+      delete (globalThis as any).unsafeWindow;
     });
 
-    test('should reject when element text throws error', async () => {
-      const mockElement = {
-        text: jest.fn(() => {
-          throw new Error('Element error');
-        }),
-      };
-      mockWaitUtil.waitJEE.mockImplementation((_selector, callback) => {
-        callback(mockElement as any);
-      });
+    test('returns formatted/parsed crosshair price', () => {
+      expect(manager.getCursorPrice()).toBe(101.23);
+    });
 
-      await expect(manager.getCursorPrice()).rejects.toThrow('Element error');
+    test('rejects a crosshair in the wrong pane', () => {
+      crosshair.pane = {};
+      expect(manager.getCursorPrice()).toBeNull();
+    });
+
+    test('rejects an invisible crosshair', () => {
+      crosshair.visible = false;
+      expect(manager.getCursorPrice()).toBeNull();
+    });
+
+    test('rejects an invalid formatter result', () => {
+      formatter.parse.mockReturnValue({ res: false, value: NaN });
+      expect(manager.getCursorPrice()).toBeNull();
     });
   });
 
@@ -341,7 +319,6 @@ describe('TradingViewManager', () => {
       expect(suffixCount).toBe(1);
       expect(document.title).toBe('RELIANCE - Reliance Industries Ltd - Barkat');
     });
-
   });
 
   describe('Integration tests', () => {
@@ -352,20 +329,6 @@ describe('TradingViewManager', () => {
 
       expect(mockWaitUtil.waitJClick).toHaveBeenCalledTimes(2);
       expect(mockGM.setClipboard).toHaveBeenCalledWith('test');
-    });
-
-    test('should work with real price extraction workflow', async () => {
-      // Test the workflow of getting cursor price and copying it
-      const mockElement = { text: jest.fn(() => 'Copy price 250.75') };
-      mockWaitUtil.waitJEE.mockImplementation((_selector, callback) => {
-        callback(mockElement as any);
-      });
-
-      const price = await manager.getCursorPrice();
-      manager.clipboardCopy(price.toString());
-
-      expect(price).toBe(250.75);
-      expect(mockGM.setClipboard).toHaveBeenCalledWith('250.75');
     });
   });
 });

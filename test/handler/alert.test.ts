@@ -277,6 +277,31 @@ describe('AlertHandler', () => {
     });
   });
 
+  describe('cursor alert actions', () => {
+    it('creates cursor alert for valid price', async () => {
+      mockTradingViewManager.getCursorPrice.mockReturnValue(10);
+      mockAlertManager.createAlertForCurrentTicker.mockResolvedValue({ name: 'INFY' } as any);
+      mockTradingViewManager.getLastTradedPrice.mockReturnValue(9);
+      await handler.createAlertAtCursor();
+      expect(mockAlertManager.createAlertForCurrentTicker).toHaveBeenCalledWith(10);
+    });
+
+    it('deletes alerts around the valid cursor price', async () => {
+      mockTradingViewManager.getCursorPrice.mockReturnValue(10);
+      await handler.deleteAlertAtCursor();
+      expect(mockAlertManager.deleteAlertsByPrice).toHaveBeenCalledWith(10);
+    });
+
+    it('warns and skips cursor alert actions when price is unavailable', async () => {
+      mockTradingViewManager.getCursorPrice.mockReturnValue(null);
+      await handler.createAlertAtCursor();
+      await handler.deleteAlertAtCursor();
+      expect(Notifier.warn).toHaveBeenCalledTimes(2);
+      expect(mockAlertManager.createAlertForCurrentTicker).not.toHaveBeenCalled();
+      expect(mockAlertManager.deleteAlertsByPrice).not.toHaveBeenCalled();
+    });
+  });
+
   describe('handleAlertButton', () => {
     it('creates alert 20% above current price on normal click (no Ctrl)', async () => {
       mockTradingViewManager.getLastTradedPrice.mockReturnValue(100);

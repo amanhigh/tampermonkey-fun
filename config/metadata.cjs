@@ -12,6 +12,7 @@ const BARKAT_GRANT = [
   "GM.getValue",
   "GM_addValueChangeListener",
   "GM.setClipboard",
+  "unsafeWindow",
 ];
 
 const BARKAT_MATCH = [
