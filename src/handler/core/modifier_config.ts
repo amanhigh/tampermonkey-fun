@@ -46,20 +46,6 @@ export class ModifierKeyConfig implements IModifierKeyConfig {
           action: () => this.styleManager.selectToolbar(6),
         },
       ],
-      [
-        'm',
-        {
-          description: 'Auto Alert Create',
-          action: () => void this.alertHandler.createAlertAtCursor(),
-        },
-      ],
-      [
-        'r',
-        {
-          description: 'Auto Alert Delete',
-          action: () => void this.alertHandler.deleteAlertAtCursor(),
-        },
-      ],
     ]);
 
     // SHIFT modifier actions

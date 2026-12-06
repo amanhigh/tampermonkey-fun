@@ -7,6 +7,7 @@ import { IJournalHandler } from '../barkat/workflow/journal';
 import { IKiteHandler } from '../integrations/kite';
 import { FlagCategoryId } from '../../models/barkat/market/flag';
 import { WatchCategoryId } from '../../models/barkat/market/watch';
+import { IAlertHandler } from '../barkat/alert/alert';
 
 /**
  * Type definitions for key bindings and actions
@@ -61,6 +62,13 @@ export interface IKeyConfig {
   executeUtilityAction(key: string): boolean;
 
   /**
+   * Execute a direct physical-code action and suppress matched events.
+   * @param event Keyboard event whose physical code identifies the action
+   * @returns True when a direct action was executed
+   */
+  executeDirectAction(event: KeyboardEvent): boolean;
+
+  /**
    * Get description for given key if bound
    * @param key Key to get description for
    * @returns Description string if found
@@ -74,6 +82,7 @@ export class KeyConfig implements IKeyConfig {
   private readonly orderKeys: KeyMap;
   private readonly flagKeys: KeyMap;
   private readonly utilityKeys: KeyMap;
+  private readonly directKeys: KeyMap;
 
   /**
    * @param timeFrameManager Timeframe operations manager
@@ -82,6 +91,7 @@ export class KeyConfig implements IKeyConfig {
    * @param styleManager Style operations manager
    * @param journalHandler Journal handler
    * @param kiteHandler Kite handler
+   * @param alertHandler Alert handler for direct physical-code actions
    */
   // eslint-disable-next-line max-lines-per-function, max-params
   constructor(
@@ -90,7 +100,8 @@ export class KeyConfig implements IKeyConfig {
     private readonly flagHandler: IFlagHandler,
     private readonly styleManager: IStyleManager,
     private readonly journalHandler: IJournalHandler,
-    private readonly kiteHandler: IKiteHandler
+    private readonly kiteHandler: IKiteHandler,
+    private readonly alertHandler: Pick<IAlertHandler, 'createAlertAtCursor' | 'deleteAlertAtCursor'>
   ) {
     this.toolbarKeys = new Map([
       [
@@ -255,6 +266,11 @@ export class KeyConfig implements IKeyConfig {
         },
       ],
     ]);
+
+    this.directKeys = new Map([
+      ['KeyS', { description: 'Create Alert', action: () => void this.alertHandler.createAlertAtCursor() }],
+      ['KeyX', { description: 'Delete Alert', action: () => void this.alertHandler.deleteAlertAtCursor() }],
+    ]);
   }
 
   /**
@@ -292,6 +308,17 @@ export class KeyConfig implements IKeyConfig {
     return this._executeAction(this.utilityKeys, key);
   }
 
+  executeDirectAction(event: KeyboardEvent): boolean {
+    const binding = this.directKeys.get(event.code);
+    if (!binding) {
+      return false;
+    }
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    binding.action();
+    return true;
+  }
+
   /**
    * Get description for given key if bound
    */
@@ -301,7 +328,8 @@ export class KeyConfig implements IKeyConfig {
       this.timeframeKeys.get(key) ||
       this.orderKeys.get(key) ||
       this.flagKeys.get(key) ||
-      this.utilityKeys.get(key);
+      this.utilityKeys.get(key) ||
+      this.directKeys.get(key);
     return binding?.description;
   }
 

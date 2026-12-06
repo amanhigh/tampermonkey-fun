@@ -9,6 +9,7 @@ import { IAlertTickerHandler } from '../../src/handler/barkat/alert/alert_ticker
 import { ApiError, wrapClientError } from '../../src/models/shared/api_error';
 import { AlertClicked, AlertClickAction } from '../../src/models/shared/events';
 import { AlertTicker } from '../../src/models/barkat/alert/alert_ticker';
+import { Alert } from '../../src/models/barkat/alert/alert';
 
 jest.mock('../../src/util/notify', () => ({
   Notifier: {
@@ -35,11 +36,11 @@ describe('AlertHandler', () => {
     jest.clearAllMocks();
 
     mockAlertManager = {
-      getAlerts: jest.fn(),
       getAlertsForTicker: jest.fn(),
       createAlertForCurrentTicker: jest.fn(),
-      deleteAllAlerts: jest.fn(),
-      deleteAlertsByPrice: jest.fn(),
+      createAlertAtCursor: jest.fn(),
+      deleteAlertAtCursor: jest.fn(),
+      deleteAlertsForCurrentTicker: jest.fn(),
       deleteAlert: jest.fn(),
       refreshAlerts: jest.fn(),
       createAlertClickEvent: jest.fn(),
@@ -47,7 +48,6 @@ describe('AlertHandler', () => {
 
     mockTradingViewManager = {
       getLastTradedPrice: jest.fn(),
-      getCursorPrice: jest.fn(),
     } as any;
 
     mockDomManager = {
@@ -278,27 +278,40 @@ describe('AlertHandler', () => {
   });
 
   describe('cursor alert actions', () => {
-    it('creates cursor alert for valid price', async () => {
-      mockTradingViewManager.getCursorPrice.mockReturnValue(10);
-      mockAlertManager.createAlertForCurrentTicker.mockResolvedValue({ name: 'INFY' } as any);
-      mockTradingViewManager.getLastTradedPrice.mockReturnValue(9);
+    it('delegates creation and notifies with returned alert name and price', async () => {
+      mockAlertManager.createAlertAtCursor.mockResolvedValue(new Alert('', '', 10, 'INFY'));
+      mockTradingViewManager.getLastTradedPrice.mockReturnValue(100);
+
       await handler.createAlertAtCursor();
-      expect(mockAlertManager.createAlertForCurrentTicker).toHaveBeenCalledWith(10);
+
+      expect(mockAlertManager.createAlertAtCursor).toHaveBeenCalled();
+      expect(Notifier.red).toHaveBeenCalledWith(expect.stringContaining('INFY'));
     });
 
-    it('deletes alerts around the valid cursor price', async () => {
-      mockTradingViewManager.getCursorPrice.mockReturnValue(10);
-      await handler.deleteAlertAtCursor();
-      expect(mockAlertManager.deleteAlertsByPrice).toHaveBeenCalledWith(10);
+    it('does not notify or warn when manager returns null', async () => {
+      mockAlertManager.createAlertAtCursor.mockResolvedValue(null);
+      await handler.createAlertAtCursor();
+      expect(Notifier.success).not.toHaveBeenCalled();
+      expect(Notifier.red).not.toHaveBeenCalled();
+      expect(Notifier.warn).not.toHaveBeenCalled();
     });
 
-    it('warns and skips cursor alert actions when price is unavailable', async () => {
-      mockTradingViewManager.getCursorPrice.mockReturnValue(null);
-      await handler.createAlertAtCursor();
+    it('does not report success when deletion returns null', async () => {
+      mockAlertManager.deleteAlertAtCursor.mockResolvedValue(null);
+
       await handler.deleteAlertAtCursor();
-      expect(Notifier.warn).toHaveBeenCalledTimes(2);
-      expect(mockAlertManager.createAlertForCurrentTicker).not.toHaveBeenCalled();
-      expect(mockAlertManager.deleteAlertsByPrice).not.toHaveBeenCalled();
+
+      expect(mockAlertManager.deleteAlertAtCursor).toHaveBeenCalled();
+      expect(Notifier.red).not.toHaveBeenCalled();
+      expect(Notifier.warn).not.toHaveBeenCalled();
+    });
+
+    it('reports successful cursor deletion', async () => {
+      mockAlertManager.deleteAlertAtCursor.mockResolvedValue(10);
+
+      await handler.deleteAlertAtCursor();
+
+      expect(Notifier.red).toHaveBeenCalledWith('❌ Alert deleted around price: 10');
     });
   });
 

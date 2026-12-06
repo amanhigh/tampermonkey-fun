@@ -132,9 +132,10 @@ export class OnLoadHandler implements IOnLoadHandler {
   }
 
   private setupKeydownEventListener(): void {
-    document.addEventListener('keydown', (event) => {
-      this.hotkeyHandler.handleKeyDown(event);
-    });
+    const handleKeyDown = (event: KeyboardEvent) => this.hotkeyHandler.handleKeyDown(event);
+    const handleDirectKeyDown = (event: KeyboardEvent) => this.hotkeyHandler.handleDirectKeyDown(event);
+    document.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('keydown', handleDirectKeyDown, true);
   }
 
   /**

@@ -9,6 +9,7 @@ import { IDomManager } from '../../src/manager/presentation/dom';
 import { ITradingViewManager } from '../../src/manager/presentation/tv';
 import { IPublisher } from '../../src/manager/core/event_bus';
 import { Constants } from '../../src/models/shared/constant';
+import { Notifier } from '../../src/util/notify';
 
 jest.mock('../../src/util/notify', () => ({
   Notifier: {
@@ -75,7 +76,15 @@ describe('AlertManager', () => {
 
     mockTradingViewManager = {
       getLastTradedPrice: jest.fn(),
-    } as any;
+      createAlertLineAtCursor: jest.fn(),
+      getAlertLineAtCursor: jest.fn(),
+      removeAlertLine: jest.fn(),
+      clipboardCopy: jest.fn(),
+      toggleFlag: jest.fn(),
+      closeTextBox: jest.fn(),
+      isSwiftKeysEnabled: jest.fn(),
+      setSwiftKeysState: jest.fn(),
+    };
 
     mockPublisher = {
       publish: jest.fn().mockResolvedValue(undefined),
@@ -91,8 +100,8 @@ describe('AlertManager', () => {
     );
   });
 
-  describe('getAllAlerts', () => {
-    it('should aggregate all pages of PriceAlert records for a ticker', async () => {
+  describe('getAlertsForTicker', () => {
+    it('aggregates pages and maps backend rows while preserving ordering and pending IDs', async () => {
       mockPriceAlertClient.listPriceAlerts
         .mockResolvedValueOnce(
           pageResponse(
@@ -102,16 +111,27 @@ describe('AlertManager', () => {
         )
         .mockResolvedValueOnce(
           pageResponse(
-            Array.from({ length: 5 }, (_, i) => ({ alert_id: `a${10 + i}`, pair_id: '123', trigger_price: 10 + i + 1, created_at: '' })),
+            [
+              ...Array.from({ length: 4 }, (_, i) => ({
+                alert_id: `a${10 + i}`,
+                pair_id: '123',
+                trigger_price: 10 + i + 1,
+                created_at: '',
+              })),
+              { pair_id: '456', trigger_price: 15, created_at: '' },
+            ],
             15, 10
           )
         );
 
-      const result = await alertManager.getAllAlerts('TV:HDFC');
+      const result = await alertManager.getAlertsForTicker('TV:HDFC');
 
       expect(result).toHaveLength(15);
-      expect(result[0]).toEqual({ alert_id: 'a0', pair_id: '123', trigger_price: 1, created_at: '' });
-      expect(result[14]).toEqual({ alert_id: 'a14', pair_id: '123', trigger_price: 15, created_at: '' });
+      expect(result[0]).toEqual(new Alert('a0', '123', 1));
+      expect(result[14].id).toBe('');
+      expect(result[14].pairId).toBe('456');
+      expect(result[14].price).toBe(15);
+      expect(result[10]).toEqual(new Alert('a10', '123', 11));
       expect(mockPriceAlertClient.listPriceAlerts).toHaveBeenCalledTimes(2);
       expect(mockPriceAlertClient.listPriceAlerts).toHaveBeenNthCalledWith(1, {
         ticker: 'TV:HDFC',
@@ -129,94 +149,14 @@ describe('AlertManager', () => {
       });
     });
 
-    it('should return empty array when no alerts exist', async () => {
+    it('returns empty array when no alerts exist', async () => {
       mockPriceAlertClient.listPriceAlerts.mockResolvedValue(
         pageResponse([], 0, 0)
       );
 
-      const result = await alertManager.getAllAlerts('TV:HDFC');
-
-      expect(result).toEqual([]);
-    });
-  });
-
-  describe('getAlerts', () => {
-    it('should list backend alerts for current TV ticker', async () => {
-      mockDomManager.getTicker.mockReturnValue('TV:HDFC');
-      mockPriceAlertClient.listPriceAlerts.mockResolvedValue(
-        pageResponse([
-          { alert_id: '1', pair_id: '123', trigger_price: 100, created_at: '' },
-          { alert_id: '2', pair_id: '123', trigger_price: 200, created_at: '' },
-        ], 2, 0)
-      );
-
-      const result = await alertManager.getAlerts();
-
-      expect(mockPriceAlertClient.listPriceAlerts).toHaveBeenCalledWith({
-        ticker: 'TV:HDFC',
-        'sort-by': 'trigger_price',
-        'sort-order': 'asc',
-        offset: 0,
-        limit: Constants.KOHAN.PRICE_ALERT_PAGE_LIMIT,
-      });
-      expect(result).toEqual([new Alert('1', '123', 100), new Alert('2', '123', 200)]);
-    });
-
-    it('should aggregate alerts across multiple pages', async () => {
-      mockDomManager.getTicker.mockReturnValue('TV:HDFC');
-      mockPriceAlertClient.listPriceAlerts
-        .mockResolvedValueOnce(
-          pageResponse(
-            Array.from({ length: 10 }, (_, i) => ({ alert_id: `${i}`, pair_id: '123', trigger_price: i + 1, created_at: '' })),
-            15, 0
-          )
-        )
-        .mockResolvedValueOnce(
-          pageResponse(
-            Array.from({ length: 5 }, (_, i) => ({ alert_id: `${10 + i}`, pair_id: '123', trigger_price: 10 + i + 1, created_at: '' })),
-            15, 10
-          )
-        );
-
-      const result = await alertManager.getAlerts();
-
-      expect(result).toHaveLength(15);
-      expect(mockPriceAlertClient.listPriceAlerts).toHaveBeenCalledTimes(2);
-      expect(mockPriceAlertClient.listPriceAlerts).toHaveBeenNthCalledWith(1, {
-        ticker: 'TV:HDFC',
-        'sort-by': 'trigger_price',
-        'sort-order': 'asc',
-        offset: 0,
-        limit: Constants.KOHAN.PRICE_ALERT_PAGE_LIMIT,
-      });
-      expect(mockPriceAlertClient.listPriceAlerts).toHaveBeenNthCalledWith(2, {
-        ticker: 'TV:HDFC',
-        'sort-by': 'trigger_price',
-        'sort-order': 'asc',
-        offset: 10,
-        limit: Constants.KOHAN.PRICE_ALERT_PAGE_LIMIT,
-      });
-    });
-  });
-
-  describe('getAlertsForTicker', () => {
-    it('should list backend alerts for the provided TV ticker', async () => {
-      mockPriceAlertClient.listPriceAlerts.mockResolvedValue(
-        pageResponse([
-          { alert_id: '1', pair_id: '123', trigger_price: 100, created_at: '' },
-        ], 1, 0)
-      );
-
       const result = await alertManager.getAlertsForTicker('TV:HDFC');
 
-      expect(mockPriceAlertClient.listPriceAlerts).toHaveBeenCalledWith({
-        ticker: 'TV:HDFC',
-        'sort-by': 'trigger_price',
-        'sort-order': 'asc',
-        offset: 0,
-        limit: Constants.KOHAN.PRICE_ALERT_PAGE_LIMIT,
-      });
-      expect(result).toEqual([new Alert('1', '123', 100)]);
+      expect(result).toEqual([]);
     });
   });
 
@@ -263,12 +203,109 @@ describe('AlertManager', () => {
 
     it('should throw error when deletion fails', async () => {
       mockInvestingClient.deleteAlert.mockRejectedValue(new Error('API error'));
-
       await expect(alertManager.deleteAlert('1')).rejects.toThrow('Failed to delete alert 1: API error');
+      expect(mockPublisher.publish).not.toHaveBeenCalled();
     });
   });
 
-  describe('deleteAllAlerts', () => {
+  describe('createAlertAtCursor', () => {
+    it('creates the confirmed cursor alert and publishes once after both writes', async () => {
+      const order: string[] = [];
+      const line = { chart: {} as any, symbol: 'TV:HDFC', id: 'line-1', price: 550 };
+      mockDomManager.getTicker.mockReturnValue('TV:HDFC');
+      mockTradingViewManager.createAlertLineAtCursor.mockImplementation(async () => { order.push('chart'); return line; });
+      mockAlertTickerManager.getPrimaryAlertTicker.mockResolvedValue(defaultAlertTicker);
+      mockTradingViewManager.getLastTradedPrice.mockReturnValue(500);
+      mockInvestingClient.createAlert.mockImplementation(async () => { order.push('investing'); return {} as any; });
+      mockPriceAlertClient.createPendingPriceAlert.mockImplementation(async () => { order.push('backend'); return {} as any; });
+      mockPublisher.publish.mockImplementation(async (event) => { order.push(`publish:${(event as any).ticker}`); });
+
+      const result = await alertManager.createAlertAtCursor();
+
+      expect(result).toEqual(new Alert('', '123', 550, 'HDFC Bank'));
+      expect(order).toEqual(['chart', 'investing', 'backend', 'publish:TV:HDFC']);
+    });
+
+    it('does not write or publish without a verified line', async () => {
+      mockTradingViewManager.createAlertLineAtCursor.mockResolvedValue(null);
+      await expect(alertManager.createAlertAtCursor()).resolves.toBeNull();
+      expect(mockInvestingClient.createAlert).not.toHaveBeenCalled();
+      expect(mockPriceAlertClient.createPendingPriceAlert).not.toHaveBeenCalled();
+      expect(mockPublisher.publish).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('deleteAlertAtCursor', () => {
+    const line = { chart: {} as any, symbol: 'TV:HDFC', id: 'line-1', price: 76.6162 };
+
+    const setupMatch = () => {
+      mockDomManager.getTicker.mockReturnValue('TV:HDFC');
+      mockTradingViewManager.getAlertLineAtCursor.mockReturnValue(line);
+      mockAlertTickerManager.getPrimaryAlertTicker.mockResolvedValue({ pair_id: 'primary' } as any);
+      mockPriceAlertClient.listPriceAlerts.mockResolvedValue(pageResponse([
+        { alert_id: 'secondary-alert', pair_id: 'secondary', trigger_price: 76.616, created_at: '' },
+        { alert_id: 'alert-1', pair_id: 'primary', trigger_price: 76.616, created_at: '' },
+      ], 2, 0));
+      mockInvestingClient.deleteAlert.mockResolvedValue(undefined);
+      mockPriceAlertClient.deletePriceAlert.mockResolvedValue(undefined);
+    };
+
+    beforeEach(() => {
+      setupMatch();
+    });
+
+    it('matches primary pair at provider precision and orders deletion, line removal, and publication', async () => {
+      const order: string[] = [];
+      mockInvestingClient.deleteAlert.mockImplementation(async () => { order.push('investing'); });
+      mockPriceAlertClient.deletePriceAlert.mockImplementation(async () => { order.push('backend'); });
+      mockTradingViewManager.removeAlertLine.mockImplementation(() => { order.push('remove'); return true; });
+      mockPublisher.publish.mockImplementation(async () => { order.push('publish'); });
+
+      await expect(alertManager.deleteAlertAtCursor()).resolves.toBe(line.price);
+      expect(mockInvestingClient.deleteAlert).toHaveBeenCalledWith(new Alert('alert-1', '', 0));
+      expect(order).toEqual(['investing', 'backend', 'remove', 'publish']);
+    });
+
+    it('does not delete a pending match', async () => {
+      mockPriceAlertClient.listPriceAlerts.mockResolvedValue(pageResponse([
+        { pair_id: 'primary', trigger_price: 76.616, created_at: '' },
+      ], 1, 0));
+      const result = await alertManager.deleteAlertAtCursor();
+      expect(result).toBeNull();
+      expect(Notifier.warn).toHaveBeenCalledWith('Matching alert has no ID; refresh alerts and retry');
+      expect(mockInvestingClient.deleteAlert).not.toHaveBeenCalled();
+    });
+
+    it('guards missing line IDs before fetching alerts', async () => {
+      mockTradingViewManager.getAlertLineAtCursor.mockReturnValue({ price: 76.6162 } as any);
+      await expect(alertManager.deleteAlertAtCursor()).resolves.toBeNull();
+      expect(mockPriceAlertClient.listPriceAlerts).not.toHaveBeenCalled();
+    });
+
+    it('rejects ambiguous matches without deleting an alert', async () => {
+      mockPriceAlertClient.listPriceAlerts.mockResolvedValue(pageResponse([
+        { alert_id: 'one', pair_id: 'primary', trigger_price: 76.616, created_at: '' },
+        { pair_id: 'primary', trigger_price: 76.6164, created_at: '' },
+      ], 2, 0));
+      await expect(alertManager.deleteAlertAtCursor()).resolves.toBeNull();
+      expect(mockInvestingClient.deleteAlert).not.toHaveBeenCalled();
+    });
+
+    it('rejects a stale ticker captured during lookup', async () => {
+      mockDomManager.getTicker.mockReturnValueOnce('TV:HDFC').mockReturnValueOnce('TV:OTHER');
+      await expect(alertManager.deleteAlertAtCursor()).resolves.toBeNull();
+      expect(mockInvestingClient.deleteAlert).not.toHaveBeenCalled();
+    });
+
+    it('publishes refresh after deletion even when chart line removal fails, without reporting success', async () => {
+      mockTradingViewManager.removeAlertLine.mockReturnValue(false);
+      await expect(alertManager.deleteAlertAtCursor()).resolves.toBeNull();
+      expect(mockPublisher.publish).toHaveBeenCalledWith({ type: 'ALERTS_CHANGED', ticker: 'TV:HDFC' });
+      expect(Notifier.warn).toHaveBeenCalledWith('Alert deleted, but chart line removal failed');
+    });
+  });
+
+  describe('deleteAlertsForCurrentTicker', () => {
     it('should delete all resolved alerts for current ticker', async () => {
       mockDomManager.getTicker.mockReturnValue('TV:HDFC');
       mockPriceAlertClient.listPriceAlerts.mockResolvedValue(
@@ -280,7 +317,7 @@ describe('AlertManager', () => {
       mockInvestingClient.deleteAlert.mockResolvedValue(undefined);
       mockPriceAlertClient.deletePriceAlert.mockResolvedValue(undefined);
 
-      await alertManager.deleteAllAlerts();
+      await alertManager.deleteAlertsForCurrentTicker();
 
       expect(mockInvestingClient.deleteAlert).toHaveBeenCalledTimes(2);
       expect(mockPriceAlertClient.deletePriceAlert).toHaveBeenCalledTimes(2);

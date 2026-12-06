@@ -14,6 +14,11 @@ export interface IHotkeyHandler {
    * @param event Keyboard event
    */
   handleKeyDown(event: KeyboardEvent): void;
+  /**
+   * Handles directly captured physical alert shortcuts.
+   * @param event Keyboard event
+   */
+  handleDirectKeyDown(event: KeyboardEvent): void;
 }
 
 /**
@@ -41,6 +46,7 @@ export class HotkeyHandler implements IHotkeyHandler {
       return;
     }
 
+    // Hyprland's swiftkeys submap routes side-button ticker navigation (Alt+T/Alt+D) through this gate.
     const swiftEnabled = this.tvManager.isSwiftKeysEnabled();
 
     // Auto-enable swift for timeframe keys (1-4)
@@ -54,6 +60,43 @@ export class HotkeyHandler implements IHotkeyHandler {
     if (swiftEnabled) {
       this.handleSwiftEnabled(event);
     }
+  }
+
+  /** @inheritdoc */
+  handleDirectKeyDown(event: KeyboardEvent): void {
+    if (this.isPhysicalAlertShortcutEligible(event)) {
+      this.keyConfig.executeDirectAction(event);
+    }
+  }
+
+  private isPhysicalAlertShortcutEligible(event: KeyboardEvent): boolean {
+    if (
+      event.repeat ||
+      event.isComposing ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey ||
+      event.metaKey ||
+      this.isEditableTarget(event.target)
+    ) {
+      return false;
+    }
+    const dialogs = document.querySelectorAll('dialog[open], [role="dialog"]');
+    return !Array.from(dialogs).some((dialog) => {
+      const element = dialog as HTMLElement;
+      return !element.hidden && element.getAttribute('aria-hidden') !== 'true';
+    });
+  }
+
+  private isEditableTarget(target: EventTarget | null): boolean {
+    if (!(target instanceof HTMLElement)) {
+      return false;
+    }
+    return (
+      target.isContentEditable ||
+      ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) ||
+      target.closest('[contenteditable="true"], [role="textbox"]') !== null
+    );
   }
 
   /**

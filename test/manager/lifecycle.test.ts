@@ -1,7 +1,6 @@
 import { LifecycleManager, ILifecycleManager, StartTrackingRequest } from '../../src/manager/barkat/workflow/lifecycle';
 import { ITickerClient } from '../../src/client/kohan/ticker';
 import { IPriceAlertClient } from '../../src/client/kohan/price_alert';
-import { PriceAlert } from '../../src/models/barkat/alert/price_alert';
 import { IInvestingClient } from '../../src/client/integrations/investing';
 import { ICategoryManager } from '../../src/manager/barkat/market/category';
 import { IAlertTickerManager } from '../../src/manager/barkat/alert/alert_ticker';
@@ -35,13 +34,8 @@ describe('LifecycleManager', () => {
     ...overrides,
   });
 
-  const makePriceAlert = (overrides: Partial<PriceAlert> = {}): PriceAlert => ({
-    alert_id: 'alert-1',
-    pair_id: 'pair1',
-    trigger_price: 100,
-    created_at: '2026-01-01T00:00:00Z',
-    ...overrides,
-  });
+  const makePriceAlert = (overrides: Partial<Alert> = {}): Alert =>
+    Object.assign(new Alert('alert-1', 'pair1', 100), overrides);
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -75,12 +69,9 @@ describe('LifecycleManager', () => {
     } as unknown as jest.Mocked<IPublisher>;
 
     mockAlertManager = {
-      getAllAlerts: jest.fn(),
-      getAlerts: jest.fn(),
       getAlertsForTicker: jest.fn(),
       createAlertForCurrentTicker: jest.fn(),
-      deleteAllAlerts: jest.fn(),
-      deleteAlertsByPrice: jest.fn(),
+      deleteAlertsForCurrentTicker: jest.fn(),
       deleteAlert: jest.fn(),
       refreshAlerts: jest.fn(),
       createAlertClickEvent: jest.fn(),
@@ -96,7 +87,6 @@ describe('LifecycleManager', () => {
     mockInvestingClient = {
       deleteAlert: jest.fn().mockResolvedValue(undefined),
       createAlert: jest.fn(),
-      getAllAlerts: jest.fn(),
     } as unknown as jest.Mocked<IInvestingClient>;
 
     manager = new LifecycleManager(
@@ -159,13 +149,13 @@ describe('LifecycleManager', () => {
         makeAlertTicker({ symbol: 'INFY', ticker: 'RELIANCE' }),
         makeAlertTicker({ symbol: 'RELIANCE.NS', ticker: 'RELIANCE' }),
       ];
-      const alerts: PriceAlert[] = [
-        makePriceAlert({ alert_id: 'alert-1', pair_id: 'pair1' }),
-        makePriceAlert({ alert_id: 'alert-2', pair_id: 'pair2' }),
+      const alerts: Alert[] = [
+        makePriceAlert({ id: 'alert-1', pairId: 'pair1' }),
+        makePriceAlert({ id: 'alert-2', pairId: 'pair2' }),
       ];
 
       mockAlertTickerManager.getAlertTickersForTicker.mockResolvedValue(linked);
-      mockAlertManager.getAllAlerts.mockResolvedValue(alerts);
+      mockAlertManager.getAlertsForTicker.mockResolvedValue(alerts);
       mockTickerClient.deleteTicker.mockResolvedValue(undefined);
 
       await manager.stopTracking('RELIANCE');
@@ -177,7 +167,7 @@ describe('LifecycleManager', () => {
       expect(mockAlertTickerManager.getAlertTickersForTicker).toHaveBeenCalledWith('RELIANCE');
 
       // 3. Fetch backend price alerts via AlertManager
-      expect(mockAlertManager.getAllAlerts).toHaveBeenCalledWith('RELIANCE');
+      expect(mockAlertManager.getAlertsForTicker).toHaveBeenCalledWith('RELIANCE');
 
       // 4. Delete remote Investing.com alerts (fail-fast)
       expect(mockInvestingClient.deleteAlert).toHaveBeenCalledTimes(2);
@@ -205,13 +195,13 @@ describe('LifecycleManager', () => {
 
     it('should handle stop tracking when no linked alert tickers exist', async () => {
       mockAlertTickerManager.getAlertTickersForTicker.mockResolvedValue([]);
-      mockAlertManager.getAllAlerts.mockResolvedValue([]);
+       mockAlertManager.getAlertsForTicker.mockResolvedValue([]);
       mockTickerClient.deleteTicker.mockResolvedValue(undefined);
 
       await manager.stopTracking('RELIANCE');
 
       // AlertManager is still called for fetching
-      expect(mockAlertManager.getAllAlerts).toHaveBeenCalledWith('RELIANCE');
+       expect(mockAlertManager.getAlertsForTicker).toHaveBeenCalledWith('RELIANCE');
 
       // No price alerts to delete
       expect(mockInvestingClient.deleteAlert).not.toHaveBeenCalled();
@@ -229,17 +219,17 @@ describe('LifecycleManager', () => {
     });
 
     it('should reject stop tracking when pending alerts exist', async () => {
-      const alerts: PriceAlert[] = [
-        makePriceAlert({ alert_id: 'alert-1', pair_id: 'pair1' }),
-        makePriceAlert({ alert_id: '', pair_id: 'pair2' }), // pending — no remote counterpart
+      const alerts: Alert[] = [
+        makePriceAlert({ id: 'alert-1', pairId: 'pair1' }),
+        makePriceAlert({ id: '', pairId: 'pair2' }), // pending — no remote counterpart
       ];
 
       mockAlertTickerManager.getAlertTickersForTicker.mockResolvedValue([]);
-      mockAlertManager.getAllAlerts.mockResolvedValue(alerts);
+      mockAlertManager.getAlertsForTicker.mockResolvedValue(alerts);
 
       await expect(manager.stopTracking('RELIANCE')).rejects.toThrow('pending');
 
-      expect(mockAlertManager.getAllAlerts).toHaveBeenCalledWith('RELIANCE');
+      expect(mockAlertManager.getAlertsForTicker).toHaveBeenCalledWith('RELIANCE');
 
       // No cleanup should happen
       expect(mockInvestingClient.deleteAlert).not.toHaveBeenCalled();
@@ -252,15 +242,15 @@ describe('LifecycleManager', () => {
     });
 
     it('should fail stop tracking and not delete ticker when remote Investing alert deletion fails', async () => {
-      const alerts: PriceAlert[] = [makePriceAlert({ alert_id: 'alert-1' })];
+      const alerts: Alert[] = [makePriceAlert({ id: 'alert-1' })];
 
       mockAlertTickerManager.getAlertTickersForTicker.mockResolvedValue([]);
-      mockAlertManager.getAllAlerts.mockResolvedValue(alerts);
+      mockAlertManager.getAlertsForTicker.mockResolvedValue(alerts);
       mockInvestingClient.deleteAlert.mockRejectedValue(new Error('Network error'));
 
       await expect(manager.stopTracking('RELIANCE')).rejects.toThrow('Network error');
 
-      expect(mockAlertManager.getAllAlerts).toHaveBeenCalledWith('RELIANCE');
+      expect(mockAlertManager.getAlertsForTicker).toHaveBeenCalledWith('RELIANCE');
 
       // Should NOT delete ticker after failure
       expect(mockTickerClient.deleteTicker).not.toHaveBeenCalled();
@@ -273,12 +263,12 @@ describe('LifecycleManager', () => {
 
     it('should fail stop tracking and not delete ticker when backend price alert deletion fails', async () => {
       const priceAlerts = [
-        makePriceAlert({ alert_id: 'alert-1' }),
-        makePriceAlert({ alert_id: 'alert-2' }),
+        makePriceAlert({ id: 'alert-1' }),
+        makePriceAlert({ id: 'alert-2' }),
       ];
 
       mockAlertTickerManager.getAlertTickersForTicker.mockResolvedValue([]);
-      mockAlertManager.getAllAlerts.mockResolvedValue(priceAlerts);
+      mockAlertManager.getAlertsForTicker.mockResolvedValue(priceAlerts);
       // First remote delete succeeds, second backend delete fails
       mockPriceAlertClient.deletePriceAlert
         .mockResolvedValueOnce(undefined)
@@ -286,7 +276,7 @@ describe('LifecycleManager', () => {
 
       await expect(manager.stopTracking('RELIANCE')).rejects.toThrow('Backend 500');
 
-      expect(mockAlertManager.getAllAlerts).toHaveBeenCalledWith('RELIANCE');
+      expect(mockAlertManager.getAlertsForTicker).toHaveBeenCalledWith('RELIANCE');
 
       // Should NOT delete ticker after failure
       expect(mockTickerClient.deleteTicker).not.toHaveBeenCalled();

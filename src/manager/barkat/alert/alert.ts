@@ -3,7 +3,7 @@ import { IPriceAlertClient } from '../../../client/kohan/price_alert';
 import { Alert, PairInfo } from '../../../models/barkat/alert/alert';
 import { Constants } from '../../../models/shared/constant';
 import { AlertClicked, AlertClickAction } from '../../../models/shared/events';
-import { PriceAlert, PriceAlertInput, PriceAlertListResponse } from '../../../models/barkat/alert/price_alert';
+import { PriceAlertInput } from '../../../models/barkat/alert/price_alert';
 import { Notifier } from '../../../util/notify';
 import { IAlertTickerManager } from './alert_ticker';
 import { IDomManager } from '../../presentation/dom';
@@ -16,20 +16,7 @@ import { BaseManager } from '../../core/base';
  * Interface for managing alert operations.
  */
 export interface IAlertManager {
-  /**
-   * Fetch all backend PriceAlert records for a TradingView ticker.
-   * Handles pagination internally, returning the complete aggregated result.
-   * @param ticker - TradingView ticker symbol (e.g. "TV:HDFC")
-   * @returns Promise resolving to all PriceAlert records sorted by trigger_price ascending
-   */
-  getAllAlerts(ticker: string): Promise<PriceAlert[]>;
-
-  /**
-   * Get all alerts for current TradingView ticker.
-   * @returns Promise resolving to array of alerts sorted by price
-   */
-  getAlerts(): Promise<Alert[]>;
-
+  // ── Alert queries ──
   /**
    * Get all alerts for a specific TradingView ticker.
    * @param tvTicker TradingView ticker
@@ -37,23 +24,9 @@ export interface IAlertManager {
    */
   getAlertsForTicker(tvTicker: string): Promise<Alert[]>;
 
-  /**
-   * Create alert for current TradingView ticker.
-   * @param price Alert price
-   * @throws Error If no alert ticker found for current ticker
-   */
+  // ── Standard alert mutations ──
+  /** Create an alert for the current TradingView ticker. */
   createAlertForCurrentTicker(price: number): Promise<PairInfo>;
-
-  /**
-   * Delete all alerts for current ticker.
-   */
-  deleteAllAlerts(): Promise<void>;
-
-  /**
-   * Delete alerts near target price for current ticker.
-   * @param targetPrice Price to delete alerts around
-   */
-  deleteAlertsByPrice(targetPrice: number): Promise<void>;
 
   /**
    * Delete specified alert by alert ID.
@@ -62,6 +35,18 @@ export interface IAlertManager {
    */
   deleteAlert(alertId: string): Promise<void>;
 
+  /**
+   * Delete resolved alerts for the current ticker; pending alerts are skipped.
+   */
+  deleteAlertsForCurrentTicker(): Promise<void>;
+
+  // ── Marked chart-line workflows ──
+  /** Create and mark an alert at the captured chart cursor. */
+  createAlertAtCursor(): Promise<Alert | null>;
+  /** Delete the unique alert represented by the hovered marked chart line. */
+  deleteAlertAtCursor(): Promise<number | null>;
+
+  // ── Synchronization and feed events ──
   /**
    * Refresh alerts from Investing.com into backend Price Alert store.
    * @returns Promise resolving to number of parsed alerts sent to backend
@@ -85,8 +70,6 @@ export interface IAlertManager {
  * Manages alert operations using Investing.com for live actions and Kohan Price Alert APIs for storage.
  */
 export class AlertManager extends BaseManager implements IAlertManager {
-  private static readonly ALERT_PRICE_TOLERANCE = 0.03;
-
   constructor(
     private readonly priceAlertClient: IPriceAlertClient,
     private readonly alertTickerManager: IAlertTickerManager,
@@ -98,11 +81,12 @@ export class AlertManager extends BaseManager implements IAlertManager {
     super();
   }
 
+  // ── Alert queries ──
   /** @inheritdoc */
-  async getAllAlerts(ticker: string): Promise<PriceAlert[]> {
-    return this.listAllPages<PriceAlertListResponse, PriceAlert>(
+  async getAlertsForTicker(ticker: string): Promise<Alert[]> {
+    const alerts = await this.listAllPages(
       async (offset, limit) =>
-        this.priceAlertClient.listPriceAlerts({
+        await this.priceAlertClient.listPriceAlerts({
           ticker,
           'sort-by': 'trigger_price',
           'sort-order': 'asc',
@@ -112,29 +96,28 @@ export class AlertManager extends BaseManager implements IAlertManager {
       (page) => page.alerts,
       Constants.KOHAN.PRICE_ALERT_PAGE_LIMIT
     );
+    return alerts.map((alert) => new Alert(alert.alert_id ?? '', alert.pair_id, alert.trigger_price));
   }
 
-  /** @inheritdoc */
-  async getAlerts(): Promise<Alert[]> {
-    const tvTicker = this.domManager.getTicker();
-    return this.listAlertsByTvTicker(tvTicker);
-  }
-
-  /** @inheritdoc */
-  async getAlertsForTicker(tvTicker: string): Promise<Alert[]> {
-    return this.listAlertsByTvTicker(tvTicker);
-  }
-
+  // ── Standard alert mutations ──
   /** @inheritdoc */
   async createAlertForCurrentTicker(price: number): Promise<PairInfo> {
-    const result = await this.createAlert(price);
-    await this.publishAlertsChanged();
+    const ticker = this.domManager.getTicker();
+    const result = await this.createAlert(price, ticker);
+    await this.publishAlertsChanged(ticker);
     return result;
   }
 
   /** @inheritdoc */
-  async deleteAllAlerts(): Promise<void> {
-    const alerts = await this.getAlerts();
+  async deleteAlert(alertId: string): Promise<void> {
+    const ticker = this.domManager.getTicker();
+    await this.deleteAlertById(alertId);
+    await this.publishAlertsChanged(ticker);
+  }
+
+  /** @inheritdoc */
+  async deleteAlertsForCurrentTicker(): Promise<void> {
+    const alerts = await this.getAlertsForTicker(this.domManager.getTicker());
     const deletableAlerts = alerts.filter((alert) => alert.id !== '');
     if (deletableAlerts.length === 0) {
       Notifier.warn('No alerts found to delete');
@@ -144,27 +127,96 @@ export class AlertManager extends BaseManager implements IAlertManager {
     await this.publishAlertsChanged();
   }
 
+  // ── Marked chart-line workflows ──
   /** @inheritdoc */
-  async deleteAlertsByPrice(targetPrice: number): Promise<void> {
-    const tolerance = targetPrice * AlertManager.ALERT_PRICE_TOLERANCE;
-    const alerts = await this.getAlerts();
-    const filteredAlerts = alerts.filter(
-      (alert) => alert.id !== '' && Math.abs(alert.price - targetPrice) <= tolerance
-    );
-
-    if (filteredAlerts.length === 0) {
-      Notifier.warn('No alerts found within price tolerance');
-      return;
+  async createAlertAtCursor(): Promise<Alert | null> {
+    const ticker = this.domManager.getTicker();
+    const line = await this.tradingViewManager.createAlertLineAtCursor();
+    if (!line) {
+      Notifier.warn('Unable to create and confirm the chart alert line');
+      return null;
     }
-
-    await Promise.all(filteredAlerts.map(async (alert) => this.deleteAlertById(alert.id)));
-    await this.publishAlertsChanged();
+    let createdAlert: Alert;
+    try {
+      const primary = await this.alertTickerManager.getPrimaryAlertTicker(ticker);
+      if (!primary) {
+        this.tradingViewManager.removeAlertLine(line);
+        Notifier.warn('No primary alert ticker found for current chart ticker');
+        return null;
+      }
+      const pairInfo = new PairInfo(primary.name, primary.pair_id, primary.exchange ?? '', primary.symbol);
+      const ltp = this.tradingViewManager.getLastTradedPrice();
+      if (this.domManager.getTicker() !== ticker) {
+        this.tradingViewManager.removeAlertLine(line);
+        Notifier.warn('Chart ticker changed; alert creation skipped');
+        return null;
+      }
+      let pendingSaved: boolean;
+      try {
+        pendingSaved = await this.createAlertWrites(pairInfo, line.price, ticker, ltp);
+      } catch {
+        this.tradingViewManager.removeAlertLine(line);
+        Notifier.warn('Investing alert creation response is uncertain; verify the alert before retrying');
+        return null;
+      }
+      if (!pendingSaved) {
+        Notifier.warn('Alert was created on Investing.com but is not saved; refresh alerts before retrying');
+        return null;
+      }
+      createdAlert = new Alert('', pairInfo.pairId, line.price, pairInfo.name);
+    } catch (error) {
+      this.tradingViewManager.removeAlertLine(line);
+      throw error;
+    }
+    await this.publishAlertsChanged(ticker);
+    return createdAlert;
   }
 
   /** @inheritdoc */
-  async deleteAlert(alertId: string): Promise<void> {
-    await this.deleteAlertById(alertId);
-    await this.publishAlertsChanged();
+  async deleteAlertAtCursor(): Promise<number | null> {
+    const line = this.tradingViewManager.getAlertLineAtCursor();
+    if (!line) {
+      Notifier.warn('No marked alert line under cursor');
+      return null;
+    }
+    if (!line.id) {
+      Notifier.warn('Marked alert line has no ID; deletion skipped');
+      return null;
+    }
+    const ticker = this.domManager.getTicker();
+    const [primary, alerts] = await Promise.all([
+      this.alertTickerManager.getPrimaryAlertTicker(ticker),
+      this.getAlertsForTicker(ticker),
+    ]);
+    if (!primary) {
+      Notifier.warn('No primary alert ticker is mapped; refresh alerts and retry');
+      return null;
+    }
+    const linePrice = line.price.toFixed(3);
+    const matches = alerts.filter((alert) => alert.pairId === primary.pair_id && alert.price.toFixed(3) === linePrice);
+    if (matches.length !== 1) {
+      Notifier.warn('Alert line match is ambiguous or missing; refresh alerts and retry');
+      return null;
+    }
+    const alert = matches[0];
+    if (!alert.id) {
+      Notifier.warn('Matching alert has no ID; refresh alerts and retry');
+      return null;
+    }
+    if (this.domManager.getTicker() !== ticker) {
+      Notifier.warn('Ticker changed; deletion skipped');
+      return null;
+    }
+    await this.deleteAlertById(alert.id);
+    try {
+      if (!this.tradingViewManager.removeAlertLine(line)) {
+        Notifier.warn('Alert deleted, but chart line removal failed');
+        return null;
+      }
+      return line.price;
+    } finally {
+      await this.publishAlertsChanged(ticker);
+    }
   }
 
   /** @inheritdoc */
@@ -189,38 +241,11 @@ export class AlertManager extends BaseManager implements IAlertManager {
     await GM.setValue(Constants.STORAGE.EVENTS.ALERT_CLICKED, event.stringify());
   }
 
-  // ── Private Helpers ──
-
-  /**
-   * Internal delete by alert ID without publishing ALERTS_CHANGED.
-   * Used by batch methods to avoid duplicate events.
-   */
-  private async deleteAlertById(alertId: string): Promise<void> {
-    try {
-      await this.investingClient.deleteAlert(new Alert(alertId, '', 0));
-      await this.priceAlertClient.deletePriceAlert(alertId);
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Unknown error';
-      throw new Error(`Failed to delete alert ${alertId}: ${message}`);
-    }
-  }
-
-  /**
-   * Publish ALERTS_CHANGED event for the current ticker.
-   */
-  private async publishAlertsChanged(): Promise<void> {
-    const ticker = this.domManager.getTicker();
-    await this.publisher.publish({
-      type: DomainEventType.ALERTS_CHANGED,
-      ticker,
-    });
-  }
-
+  // ── Alert creation writes ──
   /**
    * Create alert via Investing.com and persist pending alert in Kohan.
    */
-  private async createAlert(price: number): Promise<PairInfo> {
-    const tvTicker = this.domManager.getTicker();
+  private async createAlert(price: number, tvTicker: string): Promise<PairInfo> {
     const alertTicker = await this.alertTickerManager.getPrimaryAlertTicker(tvTicker);
     if (!alertTicker) {
       throw new Error(`No primary alert ticker found for ${tvTicker}`);
@@ -235,29 +260,42 @@ export class AlertManager extends BaseManager implements IAlertManager {
 
     try {
       const ltp = this.tradingViewManager.getLastTradedPrice();
-      await this.investingClient.createAlert(pairInfo.name, pairInfo.pairId, price, ltp);
-      await this.priceAlertClient.createPendingPriceAlert(tvTicker, { trigger_price: price });
+      if (!(await this.createAlertWrites(pairInfo, price, tvTicker, ltp))) {
+        throw new Error('Pending alert save failed');
+      }
       return pairInfo;
     } catch {
       throw new Error(`Failed to create alert for ${alertTicker.symbol} at price ${price}`);
     }
   }
 
-  /**
-   * List backend price alerts for a TV ticker and adapt them to UI Alert model.
-   */
-  private async listAlertsByTvTicker(tvTicker: string): Promise<Alert[]> {
-    const allAlerts = await this.getAllAlerts(tvTicker);
-    return allAlerts.map((alert) => this.toAlert(alert));
+  /** Create at Investing.com, then persist the pending backend row. */
+  private async createAlertWrites(pairInfo: PairInfo, price: number, ticker: string, ltp: number): Promise<boolean> {
+    await this.investingClient.createAlert(pairInfo.name, pairInfo.pairId, price, ltp);
+    try {
+      await this.priceAlertClient.createPendingPriceAlert(ticker, { trigger_price: price });
+      return true;
+    } catch {
+      return false;
+    }
   }
 
+  // ── Alert deletion ──
   /**
-   * Convert backend PriceAlert model to legacy UI Alert model.
+   * Internal delete by alert ID without publishing ALERTS_CHANGED.
+   * Used by batch methods to avoid duplicate events.
    */
-  private toAlert(alert: PriceAlert): Alert {
-    return new Alert(alert.alert_id ?? '', alert.pair_id, alert.trigger_price);
+  private async deleteAlertById(alertId: string): Promise<void> {
+    try {
+      await this.investingClient.deleteAlert(new Alert(alertId, '', 0));
+      await this.priceAlertClient.deletePriceAlert(alertId);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Unknown error';
+      throw new Error(`Failed to delete alert ${alertId}: ${message}`);
+    }
   }
 
+  // ── Synchronization helpers ──
   /**
    * Parse Investing.com alert-center HTML into backend PriceAlertInput rows.
    */
@@ -272,7 +310,7 @@ export class AlertManager extends BaseManager implements IAlertManager {
         const price = parseFloat($alert.attr('data-value') || '0');
         const alertId = $alert.attr('data-alert-id') || '';
 
-        if (pairId && !isNaN(price) && alertId && price > 0) {
+        if (pairId && alertId && price > 0) {
           alerts.push({ pair_id: pairId, alert_id: alertId, trigger_price: price });
         } else {
           console.warn('Invalid alert:', pairId, alertId, price);
@@ -280,5 +318,15 @@ export class AlertManager extends BaseManager implements IAlertManager {
       });
 
     return alerts;
+  }
+
+  /**
+   * Publish ALERTS_CHANGED event for the current ticker.
+   */
+  private async publishAlertsChanged(ticker = this.domManager.getTicker()): Promise<void> {
+    await this.publisher.publish({
+      type: DomainEventType.ALERTS_CHANGED,
+      ticker,
+    });
   }
 }

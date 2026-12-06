@@ -554,7 +554,8 @@ export class Factory {
             Factory.handler.flag(),
             Factory.manager.style(),
             Factory.handler.journal(),
-            Factory.handler.kite()
+            Factory.handler.kite(),
+            Factory.handler.alert()
           )
       ),
     modifierKeyConfig: (): IModifierKeyConfig =>

@@ -20,6 +20,7 @@ const mockDocument = {
   body: {} as HTMLElement,
   createElement: jest.fn(() => ({}) as HTMLElement),
 } as unknown as Document;
+const mockWindow = { addEventListener: jest.fn() };
 
 const mockJQuery = jest.fn(() => ({
   length: 0,
@@ -31,6 +32,7 @@ const mockGM_addValueChangeListener = jest.fn();
 
 // Set up global mocks
 (global as any).document = mockDocument;
+(global as any).window = mockWindow;
 (global as any).$ = mockJQuery;
 (global as any).GM_addValueChangeListener = mockGM_addValueChangeListener;
 
@@ -84,6 +86,7 @@ describe('OnLoadHandler', () => {
 
     mockHotkeyHandler = {
       handleKeyDown: jest.fn(),
+      handleDirectKeyDown: jest.fn(),
     } as unknown as jest.Mocked<IHotkeyHandler>;
 
     mockAlertHandler = {
@@ -159,6 +162,20 @@ describe('OnLoadHandler', () => {
 
       // Static listeners set up
       expect(mockDocument.addEventListener).toHaveBeenCalledWith('keydown', expect.any(Function));
+      const documentListener = (mockDocument.addEventListener as jest.Mock).mock.calls.find(([type]: [string]) => type === 'keydown')?.[1] as (
+        event: KeyboardEvent
+      ) => void;
+      const documentEvent = { code: 'KeyQ' } as KeyboardEvent;
+      documentListener(documentEvent);
+      expect(mockHotkeyHandler.handleKeyDown).toHaveBeenCalledWith(documentEvent);
+      const captureListener = mockWindow.addEventListener.mock.calls.find(
+        ([type, , capture]) => type === 'keydown' && capture === true
+      )?.[1] as (event: KeyboardEvent) => void;
+      const event = { code: 'KeyS' } as KeyboardEvent;
+      captureListener(event);
+      expect(mockHotkeyHandler.handleDirectKeyDown).toHaveBeenCalledWith(event);
+      expect(mockHotkeyHandler.handleKeyDown).toHaveBeenCalledTimes(1);
+      expect(mockHotkeyHandler.handleDirectKeyDown).toHaveBeenCalledTimes(1);
       expect(mockGM_addValueChangeListener).toHaveBeenCalled();
       expect(mockJournalSyncHandler.registerBarkatJournalOpenListener).toHaveBeenCalled();
 

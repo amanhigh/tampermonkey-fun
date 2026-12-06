@@ -15,8 +15,6 @@ import { AlertClicked, AlertClickAction } from '../../../models/shared/events';
 import { ITickerHandler } from '../market/ticker';
 import { IAlertTickerHandler } from './alert_ticker';
 
-import { PairInfo } from '../../../models/barkat/alert/alert';
-
 /**
  * Interface for managing alert operations
  */
@@ -26,14 +24,9 @@ export interface IAlertHandler {
    */
   createAlertsFromTextBox(input: string): Promise<void>;
 
-  /**
-   * Creates alert at cursor price position
-   */
+  /** Creates a backend alert and its marked chart line at the captured cursor anchor. */
   createAlertAtCursor(): Promise<void>;
-
-  /**
-   * Deletes alerts near cursor price
-   */
+  /** Deletes the unique backend alert corresponding to the hovered marked line. */
   deleteAlertAtCursor(): Promise<void>;
 
   /**
@@ -105,12 +98,12 @@ export class AlertHandler implements IAlertHandler {
    * @param alertPrice Price at which alert was created
    * @private
    */
-  private notifyAlertCreation(alertPrice: number, pairInfo: PairInfo): void {
+  private notifyAlertCreation(alertPrice: number, name: string): void {
     const ltp = this.tradingViewManager.getLastTradedPrice();
     if (alertPrice > ltp) {
-      Notifier.success(`👆  ${pairInfo.name} - ${alertPrice}`);
+      Notifier.success(`👆  ${name} - ${alertPrice}`);
     } else {
-      Notifier.red(`👇 ${pairInfo.name}  - ${alertPrice}`);
+      Notifier.red(`👇 ${name}  - ${alertPrice}`);
     }
   }
 
@@ -120,17 +113,16 @@ export class AlertHandler implements IAlertHandler {
    */
   private async createAlertAndNotify(price: number): Promise<void> {
     const pairInfo = await this.alertManager.createAlertForCurrentTicker(price);
-    this.notifyAlertCreation(price, pairInfo);
+    this.notifyAlertCreation(price, pairInfo.name);
   }
 
   /** @inheritdoc */
   public async createAlertAtCursor(): Promise<void> {
-    const price = this.tradingViewManager.getCursorPrice();
-    if (price === null) {
-      Notifier.warn('Unable to read cursor price');
+    const result = await this.alertManager.createAlertAtCursor();
+    if (!result) {
       return;
     }
-    await this.createAlertAndNotify(price);
+    this.notifyAlertCreation(result.price, result.name);
   }
 
   /**
@@ -146,13 +138,11 @@ export class AlertHandler implements IAlertHandler {
 
   /** @inheritdoc */
   public async deleteAlertAtCursor(): Promise<void> {
-    const price = this.tradingViewManager.getCursorPrice();
-    if (price === null) {
-      Notifier.warn('Unable to read cursor price');
+    const result = await this.alertManager.deleteAlertAtCursor();
+    if (result === null) {
       return;
     }
-    await this.alertManager.deleteAlertsByPrice(price);
-    Notifier.red(`❌ Alerts deleted around price: ${price}`);
+    Notifier.red(`❌ Alert deleted around price: ${result}`);
   }
 
   /**
@@ -267,7 +257,7 @@ export class AlertHandler implements IAlertHandler {
 
   /** @inheritdoc */
   public async handleResetAlerts(): Promise<void> {
-    await this.alertManager.deleteAllAlerts();
+    await this.alertManager.deleteAlertsForCurrentTicker();
     Notifier.red('❌ 🚀 All alerts deleted');
   }
 }

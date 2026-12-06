@@ -156,13 +156,12 @@ function createMockDomManager(): jest.Mocked<IDomManager> {
 
 function createMockAlertManager(): jest.Mocked<IAlertManager> {
   return {
-    getAllAlerts: jest.fn().mockResolvedValue([]),
-    getAlerts: jest.fn().mockResolvedValue([]),
     getAlertsForTicker: jest.fn().mockResolvedValue([]),
     createAlertForCurrentTicker: jest.fn().mockResolvedValue({} as any),
-    deleteAllAlerts: jest.fn().mockResolvedValue(undefined),
-    deleteAlertsByPrice: jest.fn().mockResolvedValue(undefined),
+    createAlertAtCursor: jest.fn().mockResolvedValue(null),
+    deleteAlertsForCurrentTicker: jest.fn().mockResolvedValue(undefined),
     deleteAlert: jest.fn().mockResolvedValue(undefined),
+    deleteAlertAtCursor: jest.fn().mockResolvedValue(null),
     refreshAlerts: jest.fn().mockResolvedValue(0),
     createAlertClickEvent: jest.fn().mockResolvedValue(undefined),
   };

@@ -144,44 +144,100 @@ describe('TradingViewManager', () => {
     });
   });
 
-  describe('getCursorPrice', () => {
-    let pane: object;
-    let series: { priceScale: () => { coordinateToPrice: jest.Mock }; firstValue: () => number };
-    let crosshair: { visible: boolean; pane: object; originY: () => number };
-    let formatter: { format: (price: number) => string; parse: jest.Mock };
+  describe('marked alert lines', () => {
+    let chart: any;
+    const cursor = { visible: true, pane: {} };
+    let drawings: Record<string, { text: string; price: number; name: string; visible: boolean }>;
 
     beforeEach(() => {
-      pane = {};
-      series = { priceScale: () => ({ coordinateToPrice: jest.fn(() => 101.23456) }), firstValue: () => 1 };
-      crosshair = { visible: true, pane, originY: () => 10 };
-      formatter = { format: (price: number) => price.toFixed(2), parse: jest.fn((text: string) => ({ res: true, value: Number(text) })) };
-      (globalThis as any).unsafeWindow = { TradingViewApi: { activeChart: () => ({
-        chartModel: () => ({ crosshairSource: () => crosshair, mainSeries: () => series, paneForSource: () => pane }),
-        priceFormatter: () => formatter,
-      }) } };
+      drawings = {
+        marked: { name: 'horizontal_line', text: 'BA:101.23', price: 101.23, visible: true },
+        other: { name: 'horizontal_line', text: 'not marked', price: 101.23, visible: true },
+        hidden: { name: 'horizontal_line', text: 'BA:101.23', price: 101.23, visible: false },
+        nonHorizontal: { name: 'trend_line', text: 'BA:101.23', price: 101.23, visible: true },
+      };
+      const series = {
+        firstValue: () => 1,
+        priceScale: () => ({
+            priceToCoordinate: (price: number) => (price === 101.23 ? 100 : 90),
+            coordinateToPrice: () => 101.23,
+          }),
+      };
+      chart = {
+        symbol: () => 'NASDAQ:AAPL',
+        getVisibleRange: jest.fn(() => ({ from: 123, to: 456 })),
+        chartModel: () => ({
+          crosshairSource: () => ({ ...cursor, originY: () => 100 }),
+          mainSeries: () => series,
+          paneForSource: () => cursor.pane,
+        }),
+        priceFormatter: () => ({ format: (value: number) => value.toFixed(2), parse: (value: string) => ({ res: true, value: Number(value) }) }),
+        getAllShapes: () => Object.entries(drawings).map(([id, shape]) => ({ id, name: shape.name })),
+        getShapeById: (id: string) => {
+          const shape = drawings[id];
+          return shape && {
+            getPoints: () => [{ price: shape.price, time: -999 }],
+            getProperties: () => ({ text: shape.text, visible: shape.visible }),
+          };
+        },
+        createShape: jest.fn(async (_point: unknown, options: { text: string }) => {
+          drawings.created = {
+            name: 'horizontal_line',
+            text: options.text,
+            price: 101.23,
+            visible: true,
+          };
+          return 'created';
+        }),
+        removeEntity: jest.fn(),
+      };
+      (globalThis as any).unsafeWindow = { TradingViewApi: { activeChart: () => chart } };
     });
 
-    afterAll(() => {
-      delete (globalThis as any).unsafeWindow;
+    test('creation uses the visible range at drawing time and writes a normalized-price marker', async () => {
+      chart.getVisibleRange.mockReturnValue({ from: 789, to: 999 });
+      await expect(manager.createAlertLineAtCursor()).resolves.toMatchObject({ id: 'created', price: 101.23 });
+      expect(chart.createShape).toHaveBeenCalledWith(
+        { time: 789, price: 101.23 },
+        { shape: 'horizontal_line', text: 'BA:101.23', overrides: { textcolor: 'rgba(0, 0, 0, 0)' } }
+      );
     });
 
-    test('returns formatted/parsed crosshair price', () => {
-      expect(manager.getCursorPrice()).toBe(101.23);
+    test.each([null, { from: NaN }, { from: 0 }])('invalid visible range %p prevents shape creation', async (range) => {
+      chart.getVisibleRange = jest.fn(() => range);
+      await expect(manager.createAlertLineAtCursor()).resolves.toBeNull();
+      expect(chart.createShape).not.toHaveBeenCalled();
     });
 
-    test('rejects a crosshair in the wrong pane', () => {
-      crosshair.pane = {};
-      expect(manager.getCursorPrice()).toBeNull();
+    test('missing line ID cannot revalidate or remove a shape', () => {
+      const line = { chart, symbol: 'NASDAQ:AAPL', price: 101.23 };
+      expect(manager.removeAlertLine(line)).toBe(false);
+      expect(chart.removeEntity).not.toHaveBeenCalled();
     });
 
-    test('rejects an invisible crosshair', () => {
-      crosshair.visible = false;
-      expect(manager.getCursorPrice()).toBeNull();
+    test('hover ignores unmarked, non-horizontal and hidden drawings and rejects ambiguous marked hits', () => {
+      expect(manager.getAlertLineAtCursor()).toMatchObject({ id: 'marked', price: 101.23 });
+      drawings.marked.text = 'not marked';
+      expect(manager.getAlertLineAtCursor()).toBeNull();
+      drawings.marked.text = 'BA:101.23';
+      drawings.hidden.visible = true;
+      expect(manager.getAlertLineAtCursor()).toBeNull();
     });
 
-    test('rejects an invalid formatter result', () => {
-      formatter.parse.mockReturnValue({ res: false, value: NaN });
-      expect(manager.getCursorPrice()).toBeNull();
+    test('safe removal refuses changed marker, price, descriptor, or active chart', () => {
+      const line = { chart, symbol: 'NASDAQ:AAPL', id: 'marked', price: 101.23 };
+      expect(manager.removeAlertLine(line)).toBe(true);
+      drawings.marked.text = 'BA:102.00';
+      expect(manager.removeAlertLine(line)).toBe(false);
+      drawings.marked.text = 'BA:101.23';
+      drawings.marked.price = 102;
+      expect(manager.removeAlertLine(line)).toBe(false);
+      drawings.marked.price = 101.23;
+      drawings.marked.name = 'trend_line';
+      expect(manager.removeAlertLine(line)).toBe(false);
+      drawings.marked.name = 'horizontal_line';
+      (globalThis as any).unsafeWindow.TradingViewApi.activeChart = () => ({});
+      expect(manager.removeAlertLine(line)).toBe(false);
     });
   });
 
