@@ -62,6 +62,7 @@ export class TradeRiskPlugin extends BaseAuditPlugin {
       if (order.type === OrderType.TWO_LEG && order.prices.length >= 2) {
         const stop = order.prices[0];
         // Find corresponding single-leg buy order for this ticker to get entry
+        // BUG: [HIGH] Using the first single-leg order for every two-leg order mispairs risk when a ticker has multiple GTT setups, producing false passes or false failures.
         const buyOrder = orders.find((o) => o.type === OrderType.SINGLE && o.prices.length >= 1);
         if (!buyOrder) {
           return;

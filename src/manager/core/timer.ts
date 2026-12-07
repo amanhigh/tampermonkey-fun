@@ -53,6 +53,7 @@ export class TimerManager implements IDomainEventConsumer {
    */
   private autoSave(): void {
     this.clickSaveButton();
+    // BUG: [LOW] Reports that the workspace was saved even when no save button was found and no save was attempted.
     Notifier.success('Workspace saved');
   }
 

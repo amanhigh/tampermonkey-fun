@@ -121,6 +121,7 @@ export class TradingViewWatchlistManager implements ITradingViewWatchlistManager
     }
 
     // Multiple changes — fall back to full refresh
+    // BUG: [MEDIUM] A multi-ticker change skips READY cleanup for removed tickers after advancing the snapshot.
     await this.paintManager.paint();
     this.publishWatchlistChanged(diff.changedTickers);
   }

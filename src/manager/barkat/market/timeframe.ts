@@ -150,6 +150,7 @@ export class TimeFrameManager implements ITimeFrameManager {
       await this.tickerManager.updateTicker(tvTicker, { timeframes: sorted });
     } catch (error) {
       if (ApiError.isNotFoundError(error)) {
+        // BUG: [MEDIUM] A 404 returns an unpersisted toggle as success without publishing, leaving the timeframe chip in its loading state until another render.
         return sorted;
       }
       throw error;

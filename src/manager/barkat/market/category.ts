@@ -177,6 +177,7 @@ export class CategoryManager implements ICategoryManager {
   /** @inheritdoc */
   async toggleReadyState(ticker: string): Promise<void> {
     const cat = await this.getTickerCategory(ticker);
+    // BUG: [MEDIUM] READY is read from the display category, so a SET or RUNNING journal hides READY and the toggle cannot clear it.
     if (cat.watch?.id === WatchCategoryId.READY) {
       await this.syncBackend(ticker, { state: TickerState.WATCHED });
       Notifier.success(`⏹ Cleared ready ${ticker}`);
@@ -350,6 +351,7 @@ export class CategoryManager implements ICategoryManager {
       await this.tickerManager.updateTicker(ticker, update);
       // Evict after success so next lookup refetches authoritative backend data
       this.evictTicker(ticker);
+      // BUG: [MEDIUM] Backend update failures are swallowed here, so READY actions announce success and publish changes that were never persisted.
     } catch {
       this.evictTicker(ticker);
       Notifier.warn(`Failed to update category for ${ticker}`);

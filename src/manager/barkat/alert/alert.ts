@@ -123,7 +123,9 @@ export class AlertManager extends BaseManager implements IAlertManager {
       Notifier.warn('No alerts found to delete');
       return;
     }
+    // BUG: [MEDIUM] One rejected deletion rejects this batch and skips the refresh publish even when other deletions succeeded.
     await Promise.all(deletableAlerts.map(async (alert) => this.deleteAlertById(alert.id)));
+    // BUG: [MEDIUM] The default ticker is read at publish time, so a chart switch during deletion publishes the wrong ticker.
     await this.publishAlertsChanged();
   }
 

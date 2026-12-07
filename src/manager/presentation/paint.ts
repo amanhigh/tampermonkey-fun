@@ -138,6 +138,7 @@ export class PaintManager implements IPaintManager {
    * and paints symbol + flag + tags for every ticker.
    */
   private async paintArea(area: TickerArea): Promise<void> {
+    // BUG: [MEDIUM] Decorations are reset before category loading, so a failed lookup aborts the repaint and leaves the whole area undecorated.
     this.resetArea(area);
 
     const tickers = [...this.domManager.getTickers(area, TickerVisibility.ALL)];

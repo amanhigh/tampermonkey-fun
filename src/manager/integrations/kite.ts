@@ -127,6 +127,7 @@ export class KiteManager implements IKiteManager {
 
     await this.kiteClient.createGTT(ocoRequest);
     // Create Sell Orders before Buy
+    // BUG: [MEDIUM] When the sell trigger succeeds and this buy request fails, the sell trigger stays active and the error does not identify it.
     await this.kiteClient.createGTT(buyRequest);
   }
 
@@ -137,6 +138,7 @@ export class KiteManager implements IKiteManager {
 
   /** @inheritdoc */
   loadOrders(callback: (data: GttApiResponse) => void): void {
+    // BUG: [MEDIUM] The discarded promise rejects on fetch failure, so the callback-only refresh never settles and cached orders stay unchanged.
     void this.kiteClient.loadGTT(callback);
   }
 
@@ -298,6 +300,7 @@ export class KiteManager implements IKiteManager {
   private generateExpiryDate(): string {
     const date = new Date();
     const year = date.getFullYear() + 1;
+    // BUG: [MEDIUM] The zero-based month shifts GTT expiry a month early and can produce an invalid date.
     const month = date.getMonth();
     const day = date.getDate();
     return `${year}-${month}-${day} 00:00:00`;

@@ -147,6 +147,7 @@ export class FilterManager implements IFilterManager {
     const symbolSelector = `${TickerArea.WATCHLIST.getSymbolSelector(TickerVisibility.ALL)}[style*='color: ${color}']`;
     const screenerSymbolSelector = `${TickerArea.SCREENER.getSymbolSelector(TickerVisibility.ALL)}[style*='color: ${color}']`;
 
+    // BUG: [LOW] Shift mode hides rows that do not match the color, the opposite of the documented inverted filter.
     if (shift) {
       $(TickerArea.WATCHLIST.line).not(`:has(${symbolSelector})`).hide();
       $(TickerArea.SCREENER.line).not(`:has(${screenerSymbolSelector})`).hide();

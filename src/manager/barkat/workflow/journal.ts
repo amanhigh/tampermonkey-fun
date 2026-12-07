@@ -151,6 +151,7 @@ export class JournalManager extends BaseManager implements IJournalManager {
       });
 
       if (response.journals.length > 1) {
+        // BUG: [LOW] The message says the most recent journal will be used, but the operation aborts without selecting one.
         throw new Error(`Multiple running journals found for ${ticker}. Using the most recent.`);
       }
 
