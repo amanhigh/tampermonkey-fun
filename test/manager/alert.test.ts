@@ -322,6 +322,19 @@ describe('AlertManager', () => {
       expect(mockInvestingClient.deleteAlert).toHaveBeenCalledTimes(2);
       expect(mockPriceAlertClient.deletePriceAlert).toHaveBeenCalledTimes(2);
     });
+
+    it('should publish refresh for the ticker captured before deletion', async () => {
+      mockDomManager.getTicker.mockReturnValueOnce('TV:HDFC').mockReturnValue('TV:OTHER');
+      mockPriceAlertClient.listPriceAlerts.mockResolvedValue(
+        pageResponse([{ alert_id: '1', pair_id: '123', trigger_price: 100, created_at: '' }], 1, 0)
+      );
+      mockInvestingClient.deleteAlert.mockResolvedValue(undefined);
+      mockPriceAlertClient.deletePriceAlert.mockResolvedValue(undefined);
+
+      await alertManager.deleteAlertsForCurrentTicker();
+
+      expect(mockPublisher.publish).toHaveBeenCalledWith({ type: 'ALERTS_CHANGED', ticker: 'TV:HDFC' });
+    });
   });
 
   describe('refreshAlerts', () => {

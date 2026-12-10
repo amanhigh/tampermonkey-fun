@@ -106,7 +106,7 @@ describe('TimerManager', () => {
 
       expect(() => jest.advanceTimersByTime(60000)).not.toThrow();
       expect(missingElement.click).not.toHaveBeenCalled();
-      expect(Notifier.success).toHaveBeenCalledWith('Workspace saved');
+      expect(Notifier.success).not.toHaveBeenCalled();
     });
   });
 

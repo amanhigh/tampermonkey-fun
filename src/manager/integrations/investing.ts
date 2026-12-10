@@ -60,9 +60,9 @@ export class InvestingManager implements IInvestingManager {
           return quote;
         }
       }
+      return null;
     }
 
-    // BUG: [HIGH] A supplied href that matches no result falls through to name matching, which can map an alert to the wrong instrument.
     // Otherwise match name against description exactly (case-insensitive)
     const normalizedName = InvestingManager.normalizeText(name);
     for (const quote of quotes) {

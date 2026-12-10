@@ -300,9 +300,8 @@ export class KiteManager implements IKiteManager {
   private generateExpiryDate(): string {
     const date = new Date();
     const year = date.getFullYear() + 1;
-    // BUG: [MEDIUM] The zero-based month shifts GTT expiry a month early and can produce an invalid date.
-    const month = date.getMonth();
-    const day = date.getDate();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
     return `${year}-${month}-${day} 00:00:00`;
   }
 

@@ -312,7 +312,7 @@ describe('KiteManager', () => {
       jest.spyOn(global, 'Date').mockImplementation(() => fixedDate as any);
 
       const result = manager.generateExpiryDate();
-      expect(result).toBe('2025-8-4 00:00:00'); // Month is 0-based
+      expect(result).toBe('2025-09-04 00:00:00');
 
       jest.restoreAllMocks();
     });
@@ -323,7 +323,7 @@ describe('KiteManager', () => {
       jest.spyOn(global, 'Date').mockImplementation(() => fixedDate as any);
 
       const result = manager.generateExpiryDate();
-      expect(result).toBe('2025-11-31 00:00:00'); // Month is 0-based
+      expect(result).toBe('2025-12-31 00:00:00');
 
       jest.restoreAllMocks();
     });

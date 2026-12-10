@@ -117,7 +117,8 @@ export class AlertManager extends BaseManager implements IAlertManager {
 
   /** @inheritdoc */
   async deleteAlertsForCurrentTicker(): Promise<void> {
-    const alerts = await this.getAlertsForTicker(this.domManager.getTicker());
+    const ticker = this.domManager.getTicker();
+    const alerts = await this.getAlertsForTicker(ticker);
     const deletableAlerts = alerts.filter((alert) => alert.id !== '');
     if (deletableAlerts.length === 0) {
       Notifier.warn('No alerts found to delete');
@@ -125,8 +126,7 @@ export class AlertManager extends BaseManager implements IAlertManager {
     }
     // BUG: [MEDIUM] One rejected deletion rejects this batch and skips the refresh publish even when other deletions succeeded.
     await Promise.all(deletableAlerts.map(async (alert) => this.deleteAlertById(alert.id)));
-    // BUG: [MEDIUM] The default ticker is read at publish time, so a chart switch during deletion publishes the wrong ticker.
-    await this.publishAlertsChanged();
+    await this.publishAlertsChanged(ticker);
   }
 
   // ── Marked chart-line workflows ──
