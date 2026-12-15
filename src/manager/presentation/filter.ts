@@ -1,48 +1,49 @@
 import { Constants } from '../../models/shared/constant';
 import { TickerArea, TickerVisibility } from '../../models/presentation/dom';
 
-/** Mouse button codes for filtering */
-const LEFT_CLICK = 1;
-const RIGHT_CLICK = 3;
+/** Kind of filter step applied to watchlist rows. */
+type FilterKind = 'color' | 'flag';
 
 /**
  * Filter options for watchlist manipulation
  */
 interface WatchlistFilter {
+  kind: FilterKind;
   color: string;
-  index: number;
-  ctrl: boolean;
-  shift: boolean;
+  /** Additive steps append to the chain instead of replacing it. */
+  additive: boolean;
 }
 
 /**
  * Interface for managing watchlist filter-chain UI behavior.
- * All DOM reset and color/flag filter application are scoped here.
+ * All DOM and color/flag filter application are scoped here.
  * Pure UI — no ticker state, persistence, or domain events.
  */
 export interface IFilterManager {
   /**
    * Apply a color-based filter to the watchlist.
-   * Without modifiers the chain is replaced; with ctrl/shift it is appended.
+   * Without ctrl the chain is replaced by a fresh category selection and any
+   * flag narrowing is cleared; with ctrl the color is appended additively.
    * @param color - CSS color string to match against ticker symbols.
-   * @param shift - When true the matching set is inverted (hide instead of show).
    * @param ctrl  - When true the filter is appended to the existing chain.
    */
-  applyColorFilter(color: string, shift: boolean, ctrl: boolean): void;
+  applyColorFilter(color: string, ctrl: boolean): void;
 
   /**
    * Apply a flag-based filter to the watchlist.
-   * Without modifiers the chain is replaced; with shift it is appended and
-   * hides matching items.
+   * Within an active category selection the chain is narrowed to rows matching
+   * the flag (replacing any previous narrowing); otherwise the chain is
+   * replaced by a global flag filter.
    * @param color - CSS color string to match against ticker flags.
-   * @param shift - When true the matching set is hidden.
    */
-  applyFlagFilter(color: string, shift: boolean): void;
+  applyFlagFilter(color: string): void;
 
   /**
-   * Reset the filter chain and restore full watchlist visibility.
+   * Replace the chain with a global flag filter and clear category selection
+   * and narrowing, ignoring any active category selection.
+   * @param color - CSS color string to match against ticker flags.
    */
-  resetFilters(): void;
+  applyGlobalFlagFilter(color: string): void;
 
   /**
    * Re-apply the current filter chain without modifying it.
@@ -53,21 +54,23 @@ export interface IFilterManager {
 
 /**
  * Manages watchlist filter-chain UI behavior.
- * All DOM reset and color/flag filter application live here.
+ * All DOM and color/flag filter application live here.
  * Pure UI — no ticker state, persistence, or domain events.
  */
 export class FilterManager implements IFilterManager {
   /** Filter chain for watchlist operations */
   private filterChain: WatchlistFilter[] = [];
 
+  /** True while an explicit category (color) selection is active. */
+  private hasCategorySelection = false;
+
+  /** Flag color narrowing the active category selection, when set. */
+  private narrowFlagColor?: string;
+
   constructor() {
-    // Initialise default white filter
-    this.addFilter({
-      color: Constants.UI.COLORS.DEFAULT,
-      index: LEFT_CLICK,
-      ctrl: false,
-      shift: false,
-    });
+    // Seed default white symbol-color filter with no category selection or narrowing
+    this.filterChain = [{ kind: 'color', color: Constants.UI.COLORS.DEFAULT, additive: false }];
+    this.applyFilters();
   }
 
   /**
@@ -88,18 +91,35 @@ export class FilterManager implements IFilterManager {
   }
 
   /** @inheritdoc */
-  applyColorFilter(color: string, shift: boolean, ctrl: boolean): void {
-    this.addFilter({ color, index: LEFT_CLICK, ctrl, shift });
+  applyColorFilter(color: string, ctrl: boolean): void {
+    if (ctrl) {
+      // Additive color widens the active selection without resetting the chain
+      this.filterChain.push({ kind: 'color', color, additive: true });
+    } else {
+      // Plain left-click starts a fresh category selection and clears narrowing
+      this.filterChain = [{ kind: 'color', color, additive: false }];
+      this.narrowFlagColor = undefined;
+    }
+    this.hasCategorySelection = true;
+    this.applyFilters();
   }
 
   /** @inheritdoc */
-  applyFlagFilter(color: string, shift: boolean): void {
-    this.addFilter({ color, index: RIGHT_CLICK, ctrl: false, shift });
+  applyFlagFilter(color: string): void {
+    if (this.hasCategorySelection) {
+      // Narrow the active category selection, replacing any previous narrowing
+      this.narrowFlagColor = color;
+      this.applyFilters();
+      return;
+    }
+    this.applyGlobalFlagFilter(color);
   }
 
   /** @inheritdoc */
-  resetFilters(): void {
-    this.filterChain = [];
+  applyGlobalFlagFilter(color: string): void {
+    this.filterChain = [{ kind: 'flag', color, additive: false }];
+    this.hasCategorySelection = false;
+    this.narrowFlagColor = undefined;
     this.applyFilters();
   }
 
@@ -109,25 +129,14 @@ export class FilterManager implements IFilterManager {
   }
 
   /**
-   * Add a filter to the current filter chain.
-   */
-  private addFilter(filter: WatchlistFilter): void {
-    if (!filter.ctrl && !filter.shift) {
-      // Reset chain if no modifier keys
-      this.filterChain = [filter];
-    } else {
-      // Add to existing chain
-      this.filterChain.push(filter);
-    }
-    this.applyFilters();
-  }
-
-  /**
-   * Apply all filters in the current chain.
+   * Apply all filters in the current chain, then apply any active narrowing last.
    */
   private applyFilters(): void {
     this.resetWatchList();
-    this.filterChain.forEach((f) => this.filterWatchList(f));
+    this.filterChain.forEach((filter) => this.filterWatchList(filter));
+    if (this.narrowFlagColor !== undefined) {
+      this.narrowByFlag(this.narrowFlagColor);
+    }
   }
 
   /**
@@ -139,67 +148,79 @@ export class FilterManager implements IFilterManager {
   }
 
   /**
+   * Build the colored flag selector for a ticker area.
+   * @param area - Ticker area providing the flag selector.
+   * @param color - Target flag color.
+   */
+  private flagSelector(area: TickerArea, color: string): string {
+    return `${area.getFlagSelector()}[style*='color: ${color}']`;
+  }
+
+  /**
+   * Show hidden watchlist and screener rows containing a matching selector.
+   * @param watchlistSelector - Inner selector matched within watchlist rows.
+   * @param screenerSelector  - Inner selector matched within screener rows.
+   */
+  private showHiddenMatches(watchlistSelector: string, screenerSelector: string): void {
+    $(TickerArea.WATCHLIST.line + ':hidden')
+      .has(watchlistSelector)
+      .show();
+    $(TickerArea.SCREENER.line + ':hidden')
+      .has(screenerSelector)
+      .show();
+  }
+
+  /**
    * Applies color-based filtering to watchlist and screener
    * @param color - Target color for filtering
-   * @param shift - If true, hide matching elements instead of showing them
    */
-  private filterByColor(color: string, shift: boolean): void {
+  private filterByColor(color: string): void {
     const symbolSelector = `${TickerArea.WATCHLIST.getSymbolSelector(TickerVisibility.ALL)}[style*='color: ${color}']`;
     const screenerSymbolSelector = `${TickerArea.SCREENER.getSymbolSelector(TickerVisibility.ALL)}[style*='color: ${color}']`;
 
-    // BUG: [LOW] Shift mode hides rows that do not match the color, the opposite of the documented inverted filter.
-    if (shift) {
-      $(TickerArea.WATCHLIST.line).not(`:has(${symbolSelector})`).hide();
-      $(TickerArea.SCREENER.line).not(`:has(${screenerSymbolSelector})`).hide();
-    } else {
-      $(TickerArea.WATCHLIST.line + `:hidden`)
-        .has(symbolSelector)
-        .show();
-      $(TickerArea.SCREENER.line + `:hidden`)
-        .has(screenerSymbolSelector)
-        .show();
-    }
+    this.showHiddenMatches(symbolSelector, screenerSymbolSelector);
   }
 
   /**
    * Applies flag-based filtering to watchlist and screener
    * @param color - Target flag color for filtering
-   * @param shift - If true, hide matching elements instead of showing them
    */
-  private filterByFlag(color: string, shift: boolean): void {
-    const flagSelector = `${TickerArea.WATCHLIST.getFlagSelector()}[style*='color: ${color}']`;
+  private filterByFlag(color: string): void {
+    const watchlistFlag = this.flagSelector(TickerArea.WATCHLIST, color);
+    const screenerFlag = this.flagSelector(TickerArea.SCREENER, color);
 
-    if (shift) {
-      $(TickerArea.WATCHLIST.line).has(flagSelector).hide();
-      $(TickerArea.SCREENER.line).has(flagSelector).hide();
-    } else {
-      $(TickerArea.WATCHLIST.line + `:hidden`)
-        .has(flagSelector)
-        .show();
-      $(TickerArea.SCREENER.line + `:hidden`)
-        .has(flagSelector)
-        .show();
-    }
+    this.showHiddenMatches(watchlistFlag, screenerFlag);
+  }
+
+  /**
+   * Narrow the visible selection by hiding rows without a matching flag.
+   * @param color - Target flag color rows must carry to stay visible.
+   */
+  private narrowByFlag(color: string): void {
+    $(TickerArea.WATCHLIST.line)
+      .not(`:has(${this.flagSelector(TickerArea.WATCHLIST, color)})`)
+      .hide();
+    $(TickerArea.SCREENER.line)
+      .not(`:has(${this.flagSelector(TickerArea.SCREENER, color)})`)
+      .hide();
   }
 
   /**
    * Filters the watchlist symbols based on the provided filter parameters
    */
   private filterWatchList(filter: WatchlistFilter): void {
-    // On a new filter chain (non-modifier click), hide all items first
-    if (!filter.ctrl && !filter.shift) {
+    // Replacement steps hide all items before revealing what they match
+    if (!filter.additive) {
       this.hideAllItems();
     }
 
-    switch (filter.index) {
-      case LEFT_CLICK:
-        this.filterByColor(filter.color, filter.shift);
+    switch (filter.kind) {
+      case 'color':
+        this.filterByColor(filter.color);
         break;
-      case RIGHT_CLICK:
-        this.filterByFlag(filter.color, filter.shift);
+      case 'flag':
+        this.filterByFlag(filter.color);
         break;
-      default:
-        throw new Error('You have a strange Mouse!');
     }
   }
 }

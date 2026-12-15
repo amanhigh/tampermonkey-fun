@@ -19,7 +19,8 @@ import { Constants } from '../../../models/shared/constant';
 export class TradeRiskSection extends BaseAuditSection implements IAuditSection {
   readonly id = Constants.AUDIT.PLUGINS.TRADE_RISK;
   readonly title = 'Trade Risk Multiple';
-  readonly description = 'GTT orders whose risk size is not a valid multiple of the configured risk unit (6400 / 3200)';
+  readonly description =
+    'GTT orders whose risk size is not a valid half, full, or double multiple of the configured risk unit';
   readonly order = 10;
 
   // Action labels
