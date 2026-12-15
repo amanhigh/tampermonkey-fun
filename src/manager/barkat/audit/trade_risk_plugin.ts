@@ -6,9 +6,9 @@ import { Order, OrderType } from '../../../models/integrations/kite';
 
 /**
  * Trade Risk Multiple Audit plugin: identifies GTT orders with non-standard risk multiples.
- * Checks that per-trade risk (abs(entry - stop) × quantity) aligns with the approved
- * risk ladder: full risk limit (RISK_LIMIT) or half (RISK_LIMIT / 2).
- * Allows ±1% rounding tolerance.
+ * Checks that each trade's quantity matches the whole-share quantity sized from an approved
+ * risk budget (half, full or double RISK_LIMIT), where the expected quantity is
+ * Math.round(budget / riskPerShare). Also allows ±1% tolerance on the computed risk.
  * Pairs each two-leg (OCO) order with its single-leg buy order by ticker and quantity;
  * duplicate candidates for the same quantity are flagged as AMBIGUOUS_GTT_PAIR for
  * manual review instead of being guessed or auto-deleted.
@@ -36,13 +36,13 @@ export class TradeRiskPlugin extends BaseAuditPlugin {
     }
 
     const riskLimit = Constants.TRADING.ORDER.RISK_LIMIT;
-    const halfRisk = riskLimit / 2;
+    const riskBudgets = [riskLimit / 2, riskLimit, riskLimit * 2];
 
     const gttData = await this.kiteRepo.getGttRefereshEvent();
     const results: AuditResult[] = [];
 
     Object.entries(gttData.orders).forEach(([tvTicker, orders]) => {
-      this.processOrdersForTicker(tvTicker, orders, riskLimit, halfRisk, results);
+      this.processOrdersForTicker(tvTicker, orders, riskBudgets, results);
     });
 
     return results;
@@ -54,8 +54,7 @@ export class TradeRiskPlugin extends BaseAuditPlugin {
   private processOrdersForTicker(
     tvTicker: string,
     orders: Order[],
-    riskLimit: number,
-    halfRisk: number,
+    riskBudgets: readonly number[],
     results: AuditResult[]
   ): void {
     const groups = this.groupOrdersByQuantity(orders);
@@ -79,7 +78,7 @@ export class TradeRiskPlugin extends BaseAuditPlugin {
         return;
       }
 
-      const riskResult = this.checkRiskPair(tvTicker, singles[0], twoLegs[0], riskLimit, halfRisk);
+      const riskResult = this.checkRiskPair(tvTicker, singles[0], twoLegs[0], riskBudgets);
       if (riskResult) {
         results.push(riskResult);
       }
@@ -114,14 +113,14 @@ export class TradeRiskPlugin extends BaseAuditPlugin {
     tvTicker: string,
     buyOrder: Order,
     ocoOrder: Order,
-    riskLimit: number,
-    halfRisk: number
+    riskBudgets: readonly number[]
   ): AuditResult | null {
     const stop = ocoOrder.prices[0];
     const entry = buyOrder.prices[0];
-    const risk = Math.abs(entry - stop) * ocoOrder.qty;
+    const riskPerShare = parseFloat(Math.abs(entry - stop).toFixed(2));
+    const risk = parseFloat((riskPerShare * ocoOrder.qty).toFixed(2));
 
-    if (this.isValidRiskMultiple(risk, riskLimit, halfRisk)) {
+    if (this.isValidRiskMultiple(risk, riskPerShare, ocoOrder.qty, riskBudgets)) {
       return null;
     }
     return {
@@ -135,21 +134,33 @@ export class TradeRiskPlugin extends BaseAuditPlugin {
         stop,
         quantity: ocoOrder.qty,
         computedRisk: risk,
-        expectedMultiples: [halfRisk, riskLimit],
+        expectedMultiples: [...riskBudgets],
       },
     };
   }
 
   /**
-   * Checks if a risk value matches the approved ladder within tolerance
+   * Checks if a trade matches an approved risk budget by whole-share quantity or tolerance
    * @param risk Computed risk value
-   * @param fullRisk Full risk limit
-   * @param halfRisk Half risk limit
-   * @returns True if risk is within tolerance of an approved multiple
+   * @param riskPerShare Risk per share (abs(entry - stop))
+   * @param quantity Trade quantity
+   * @param riskBudgets Approved risk budgets
+   * @returns True if quantity matches rounded share count or risk is within tolerance
    */
-  private isValidRiskMultiple(risk: number, fullRisk: number, halfRisk: number): boolean {
-    const isFullRisk = Math.abs(risk - fullRisk) / fullRisk <= this.TOLERANCE;
-    const isHalfRisk = Math.abs(risk - halfRisk) / halfRisk <= this.TOLERANCE;
-    return isFullRisk || isHalfRisk;
+  private isValidRiskMultiple(
+    risk: number,
+    riskPerShare: number,
+    quantity: number,
+    riskBudgets: readonly number[]
+  ): boolean {
+    if (riskPerShare <= 0) {
+      return false;
+    }
+    return riskBudgets.some((budget) => {
+      const expectedQuantity = Math.round(budget / riskPerShare);
+      const matchesQuantity = expectedQuantity > 0 && expectedQuantity === quantity;
+      const matchesTolerance = Math.abs(risk - budget) / budget <= this.TOLERANCE;
+      return matchesQuantity || matchesTolerance;
+    });
   }
 }

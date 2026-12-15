@@ -2,7 +2,7 @@ import { Constants } from '../../models/shared/constant';
 import { TickerArea, TickerVisibility } from '../../models/presentation/dom';
 
 /** Kind of filter step applied to watchlist rows. */
-type FilterKind = 'color' | 'flag';
+type FilterKind = 'symbol' | 'flag';
 
 /**
  * Filter options for watchlist manipulation
@@ -16,18 +16,18 @@ interface WatchlistFilter {
 
 /**
  * Interface for managing watchlist filter-chain UI behavior.
- * All DOM and color/flag filter application are scoped here.
+ * All DOM and symbol/flag filter application are scoped here.
  * Pure UI — no ticker state, persistence, or domain events.
  */
 export interface IFilterManager {
   /**
-   * Apply a color-based filter to the watchlist.
+   * Apply a symbol-based filter to the watchlist.
    * Without ctrl the chain is replaced by a fresh category selection and any
    * flag narrowing is cleared; with ctrl the color is appended additively.
    * @param color - CSS color string to match against ticker symbols.
    * @param ctrl  - When true the filter is appended to the existing chain.
    */
-  applyColorFilter(color: string, ctrl: boolean): void;
+  applySymbolFilter(color: string, ctrl: boolean): void;
 
   /**
    * Apply a flag-based filter to the watchlist.
@@ -54,7 +54,7 @@ export interface IFilterManager {
 
 /**
  * Manages watchlist filter-chain UI behavior.
- * All DOM and color/flag filter application live here.
+ * All DOM and symbol/flag filter application live here.
  * Pure UI — no ticker state, persistence, or domain events.
  */
 export class FilterManager implements IFilterManager {
@@ -68,8 +68,8 @@ export class FilterManager implements IFilterManager {
   private narrowFlagColor?: string;
 
   constructor() {
-    // Seed default white symbol-color filter with no category selection or narrowing
-    this.filterChain = [{ kind: 'color', color: Constants.UI.COLORS.DEFAULT, additive: false }];
+    // Seed default white symbol filter with no category selection or narrowing
+    this.filterChain = [{ kind: 'symbol', color: Constants.UI.COLORS.DEFAULT, additive: false }];
     this.applyFilters();
   }
 
@@ -91,13 +91,13 @@ export class FilterManager implements IFilterManager {
   }
 
   /** @inheritdoc */
-  applyColorFilter(color: string, ctrl: boolean): void {
+  applySymbolFilter(color: string, ctrl: boolean): void {
     if (ctrl) {
-      // Additive color widens the active selection without resetting the chain
-      this.filterChain.push({ kind: 'color', color, additive: true });
+      // Additive symbol filter widens the active selection without resetting the chain
+      this.filterChain.push({ kind: 'symbol', color, additive: true });
     } else {
       // Plain left-click starts a fresh category selection and clears narrowing
-      this.filterChain = [{ kind: 'color', color, additive: false }];
+      this.filterChain = [{ kind: 'symbol', color, additive: false }];
       this.narrowFlagColor = undefined;
     }
     this.hasCategorySelection = true;
@@ -171,10 +171,10 @@ export class FilterManager implements IFilterManager {
   }
 
   /**
-   * Applies color-based filtering to watchlist and screener
+   * Applies symbol-based filtering to watchlist and screener
    * @param color - Target color for filtering
    */
-  private filterByColor(color: string): void {
+  private filterBySymbol(color: string): void {
     const symbolSelector = `${TickerArea.WATCHLIST.getSymbolSelector(TickerVisibility.ALL)}[style*='color: ${color}']`;
     const screenerSymbolSelector = `${TickerArea.SCREENER.getSymbolSelector(TickerVisibility.ALL)}[style*='color: ${color}']`;
 
@@ -215,8 +215,8 @@ export class FilterManager implements IFilterManager {
     }
 
     switch (filter.kind) {
-      case 'color':
-        this.filterByColor(filter.color);
+      case 'symbol':
+        this.filterBySymbol(filter.color);
         break;
       case 'flag':
         this.filterByFlag(filter.color);

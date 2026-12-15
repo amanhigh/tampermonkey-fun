@@ -59,6 +59,80 @@ describe('TradeRiskPlugin', () => {
       expect(results).toEqual([]);
     });
 
+    it('returns empty array when risk matches double limit (12800)', async () => {
+      const event = new GttRefreshEvent();
+      // entry=100, stop=84, qty=800 => risk = |100-84| * 800 = 12800
+      const buyOrder = new Order('RELIANCE', 800, OrderType.SINGLE, 'buy1', [100]);
+      const ocoOrder = new Order('RELIANCE', 800, OrderType.TWO_LEG, 'oco1', [84, 120]);
+      event.orders = { RELIANCE: [buyOrder, ocoOrder] };
+      kiteRepo.getGttRefereshEvent.mockResolvedValue(event);
+
+      const results = await plugin.run();
+
+      expect(results).toEqual([]);
+    });
+
+    it.each([
+      { label: 'half (₹3200 budget)', qty: 3 },
+      { label: 'full (₹6400 budget)', qty: 7 },
+      { label: 'double (₹12800 budget)', qty: 13 },
+    ])('accepts CERA quantity $qty for $label', async ({ qty }) => {
+      const event = new GttRefreshEvent();
+      // entry=4253.60, stop=3292.05 => risk/share = 961.55
+      const buyOrder = new Order('CERA', qty, OrderType.SINGLE, 'buy1', [4253.6]);
+      const ocoOrder = new Order('CERA', qty, OrderType.TWO_LEG, 'oco1', [3292.05, 5000]);
+      event.orders = { CERA: [buyOrder, ocoOrder] };
+      kiteRepo.getGttRefereshEvent.mockResolvedValue(event);
+
+      const results = await plugin.run();
+
+      expect(results).toEqual([]);
+    });
+
+    it.each([
+      { label: 'between half and full', qty: 6 },
+      { label: 'between full and double', qty: 8 },
+      { label: 'above double', qty: 14 },
+    ])('flags CERA quantity $qty ($label) as INVALID_RISK_MULTIPLE', async ({ qty }) => {
+      const event = new GttRefreshEvent();
+      // entry=4253.60, stop=3292.05 => risk/share = 961.55
+      const expectedRisk = Math.round(961.55 * qty * 100) / 100;
+      const buyOrder = new Order('CERA', qty, OrderType.SINGLE, 'buy1', [4253.6]);
+      const ocoOrder = new Order('CERA', qty, OrderType.TWO_LEG, 'oco1', [3292.05, 5000]);
+      event.orders = { CERA: [buyOrder, ocoOrder] };
+      kiteRepo.getGttRefereshEvent.mockResolvedValue(event);
+
+      const results = await plugin.run();
+
+      expect(results).toHaveLength(1);
+      expect(results[0].code).toBe('INVALID_RISK_MULTIPLE');
+      expect(results[0].target).toBe('CERA');
+      expect(results[0].data).toMatchObject({
+        tvTicker: 'CERA',
+        quantity: qty,
+        computedRisk: expectedRisk,
+      });
+    });
+
+    it('flags zero risk per share as INVALID_RISK_MULTIPLE', async () => {
+      const event = new GttRefreshEvent();
+      // entry=100, stop=100 => risk/share = 0, risk = 0
+      const buyOrder = new Order('HDFC', 10, OrderType.SINGLE, 'buy1', [100]);
+      const ocoOrder = new Order('HDFC', 10, OrderType.TWO_LEG, 'oco1', [100, 120]);
+      event.orders = { HDFC: [buyOrder, ocoOrder] };
+      kiteRepo.getGttRefereshEvent.mockResolvedValue(event);
+
+      const results = await plugin.run();
+
+      expect(results).toHaveLength(1);
+      expect(results[0].code).toBe('INVALID_RISK_MULTIPLE');
+      expect(results[0].data).toMatchObject({
+        tvTicker: 'HDFC',
+        quantity: 10,
+        computedRisk: 0,
+      });
+    });
+
     it('allows ±1% tolerance on risk', async () => {
       const event = new GttRefreshEvent();
       // entry=100, stop=84, qty=398 => risk = 16 * 398 = 6368 (within 1% of 6400)
@@ -74,7 +148,7 @@ describe('TradeRiskPlugin', () => {
 
     it('emits FAIL for non-standard risk multiple', async () => {
       const event = new GttRefreshEvent();
-      // entry=100, stop=90, qty=300 => risk = 10 * 300 = 3000 (not 3200 or 6400)
+      // entry=100, stop=90, qty=300 => risk = 10 * 300 = 3000 (not 3200, 6400 or 12800)
       const buyOrder = new Order('SBIN', 300, OrderType.SINGLE, 'buy1', [100]);
       const ocoOrder = new Order('SBIN', 300, OrderType.TWO_LEG, 'oco1', [90, 120]);
       event.orders = { SBIN: [buyOrder, ocoOrder] };
@@ -93,6 +167,7 @@ describe('TradeRiskPlugin', () => {
         stop: 90,
         quantity: 300,
         computedRisk: 3000,
+        expectedMultiples: [3200, 6400, 12800],
       });
     });
 
