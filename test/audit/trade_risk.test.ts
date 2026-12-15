@@ -139,6 +139,112 @@ describe('TradeRiskPlugin', () => {
       expect(results[0].target).toBe('SBIN');
     });
 
+    it('pairs multiple setups by quantity regardless of order', async () => {
+      const event = new GttRefreshEvent();
+      // qty 400: entry=100, stop=84 => risk = 16 * 400 = 6400 (valid)
+      const buy400 = new Order('HDFC', 400, OrderType.SINGLE, 'buy400', [100]);
+      const oco400 = new Order('HDFC', 400, OrderType.TWO_LEG, 'oco400', [84, 120]);
+      // qty 200: entry=120, stop=104 => risk = 16 * 200 = 3200 (valid)
+      const buy200 = new Order('HDFC', 200, OrderType.SINGLE, 'buy200', [120]);
+      const oco200 = new Order('HDFC', 200, OrderType.TWO_LEG, 'oco200', [104, 140]);
+      // Arrange so the old first-single behavior would mispair oco200 with buy400
+      event.orders = { HDFC: [buy400, oco200, buy200, oco400] };
+      kiteRepo.getGttRefereshEvent.mockResolvedValue(event);
+
+      const results = await plugin.run();
+
+      expect(results).toEqual([]);
+    });
+
+    it('reports only the genuinely invalid setup when multiple quantities exist', async () => {
+      const event = new GttRefreshEvent();
+      // qty 400: entry=100, stop=84 => risk = 6400 (valid)
+      const buy400 = new Order('HDFC', 400, OrderType.SINGLE, 'buy400', [100]);
+      const oco400 = new Order('HDFC', 400, OrderType.TWO_LEG, 'oco400', [84, 120]);
+      // qty 300: entry=100, stop=90 => risk = 3000 (invalid)
+      const buy300 = new Order('HDFC', 300, OrderType.SINGLE, 'buy300', [100]);
+      const oco300 = new Order('HDFC', 300, OrderType.TWO_LEG, 'oco300', [90, 120]);
+      event.orders = { HDFC: [buy300, oco400, buy400, oco300] };
+      kiteRepo.getGttRefereshEvent.mockResolvedValue(event);
+
+      const results = await plugin.run();
+
+      expect(results).toHaveLength(1);
+      expect(results[0].code).toBe('INVALID_RISK_MULTIPLE');
+      expect(results[0].data).toMatchObject({
+        tvTicker: 'HDFC',
+        orderId: 'oco300',
+        entry: 100,
+        stop: 90,
+        computedRisk: 3000,
+      });
+    });
+
+    it('skips two-leg order whose quantity has no matching single-leg buy', async () => {
+      const event = new GttRefreshEvent();
+      // Buy is qty 400, OCO is qty 100 => no matching quantity group pair
+      const buyOrder = new Order('HDFC', 400, OrderType.SINGLE, 'buy1', [100]);
+      const ocoOrder = new Order('HDFC', 100, OrderType.TWO_LEG, 'oco1', [90, 120]);
+      event.orders = { HDFC: [buyOrder, ocoOrder] };
+      kiteRepo.getGttRefereshEvent.mockResolvedValue(event);
+
+      const results = await plugin.run();
+
+      expect(results).toEqual([]);
+    });
+
+    it('flags ambiguous pairing when duplicate single-leg candidates share a quantity', async () => {
+      const event = new GttRefreshEvent();
+      const buy1 = new Order('HDFC', 400, OrderType.SINGLE, 'buy1', [100]);
+      const buy2 = new Order('HDFC', 400, OrderType.SINGLE, 'buy2', [110]);
+      const oco = new Order('HDFC', 400, OrderType.TWO_LEG, 'oco1', [84, 120]);
+      event.orders = { HDFC: [buy1, buy2, oco] };
+      kiteRepo.getGttRefereshEvent.mockResolvedValue(event);
+
+      const results = await plugin.run();
+
+      expect(results).toHaveLength(1);
+      expect(results[0]).toMatchObject({
+        code: 'AMBIGUOUS_GTT_PAIR',
+        target: 'HDFC',
+        severity: 'MEDIUM',
+        data: {
+          tvTicker: 'HDFC',
+          quantity: 400,
+          buyOrderIds: ['buy1', 'buy2'],
+          sellOrderIds: ['oco1'],
+        },
+      });
+      expect(results[0].data).not.toHaveProperty('orderId');
+      expect(results.some((r) => r.code === 'INVALID_RISK_MULTIPLE')).toBe(false);
+    });
+
+    it('flags ambiguous pairing when duplicate two-leg candidates share a quantity', async () => {
+      const event = new GttRefreshEvent();
+      const buy = new Order('HDFC', 400, OrderType.SINGLE, 'buy1', [100]);
+      const oco1 = new Order('HDFC', 400, OrderType.TWO_LEG, 'oco1', [84, 120]);
+      const oco2 = new Order('HDFC', 400, OrderType.TWO_LEG, 'oco2', [90, 120]);
+      event.orders = { HDFC: [buy, oco1, oco2] };
+      kiteRepo.getGttRefereshEvent.mockResolvedValue(event);
+
+      const results = await plugin.run();
+
+      expect(results).toHaveLength(1);
+      expect(results[0]).toMatchObject({
+        code: 'AMBIGUOUS_GTT_PAIR',
+        target: 'HDFC',
+        severity: 'MEDIUM',
+        data: {
+          tvTicker: 'HDFC',
+          quantity: 400,
+          buyOrderIds: ['buy1'],
+          sellOrderIds: ['oco1', 'oco2'],
+        },
+      });
+      expect(results[0].data).not.toHaveProperty('orderId');
+      expect(results.some((r) => r.code === 'INVALID_RISK_MULTIPLE')).toBe(false);
+    });
+
     it('throws error when targets provided', async () => {
       await expect(plugin.run(['HDFC'])).rejects.toThrow('does not support targeted mode');
     });

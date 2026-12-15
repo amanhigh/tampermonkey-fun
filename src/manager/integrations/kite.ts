@@ -128,8 +128,16 @@ export class KiteManager implements IKiteManager {
 
     await this.kiteClient.createGTT(ocoRequest);
     // Create Sell Orders before Buy
-    // BUG: [MEDIUM] When the sell trigger succeeds and this buy request fails, the sell trigger stays active and the error does not identify it.
-    await this.kiteClient.createGTT(buyRequest);
+    try {
+      await this.kiteClient.createGTT(buyRequest);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Unknown error';
+      throw new Error(
+        `Sell GTT created for ${evt.symb} (Qty: ${evt.qty}, ` +
+          `SL/TP: ${ocoRequest.condition.trigger_values.join('/')}). ` +
+          `Buy not confirmed: ${message}. Check Kite before retrying.`
+      );
+    }
   }
 
   /** @inheritdoc */

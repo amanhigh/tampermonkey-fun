@@ -5,7 +5,7 @@ import { IDomManager } from '../../src/manager/presentation/dom';
 import { ITradingViewManager } from '../../src/manager/presentation/tv';
 import { IUIUtil } from '../../src/util/ui';
 import { OrderType } from '../../src/models/integrations/kite';
-import { GttRefreshEvent } from '../../src/models/barkat/gtt';
+import { GttRefreshEvent, GttCreateEvent } from '../../src/models/barkat/gtt';
 
 jest.mock('../../src/util/notify', () => ({
   Notifier: {
@@ -59,6 +59,30 @@ describe('KiteHandler', () => {
   it('should create instance with all dependencies', () => {
     expect(handler).toBeDefined();
     expect(handler).toBeInstanceOf(KiteHandler);
+  });
+
+  describe('handleGttCreateRequest', () => {
+    const request = new GttCreateEvent('TEST', 10, 100, 90, 95, 110);
+
+    it('should notify success when order creation succeeds', async () => {
+      kiteManagerMock.createOrder.mockResolvedValue();
+
+      await expect(handler.handleGttCreateRequest(request)).resolves.toBeUndefined();
+
+      expect(Notifier.success).toHaveBeenCalledWith('GTT Order Created: TEST');
+      expect(Notifier.warn).not.toHaveBeenCalled();
+    });
+
+    it('should notify warning when order creation fails', async () => {
+      const managerMessage =
+        'Sell GTT created for TEST (Qty: 10, SL/TP: 90/110). Buy not confirmed: Buy failed. Check Kite before retrying.';
+      kiteManagerMock.createOrder.mockRejectedValue(new Error(managerMessage));
+
+      await expect(handler.handleGttCreateRequest(request)).resolves.toBeUndefined();
+
+      expect(Notifier.warn).toHaveBeenCalledWith(`Failed to create GTT order: ${managerMessage}`);
+      expect(Notifier.success).not.toHaveBeenCalled();
+    });
   });
 
   describe('reloadGttOrders', () => {

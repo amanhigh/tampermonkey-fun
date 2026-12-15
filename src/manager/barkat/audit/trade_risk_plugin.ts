@@ -9,6 +9,9 @@ import { Order, OrderType } from '../../../models/integrations/kite';
  * Checks that per-trade risk (abs(entry - stop) × quantity) aligns with the approved
  * risk ladder: full risk limit (RISK_LIMIT) or half (RISK_LIMIT / 2).
  * Allows ±1% rounding tolerance.
+ * Pairs each two-leg (OCO) order with its single-leg buy order by ticker and quantity;
+ * duplicate candidates for the same quantity are flagged as AMBIGUOUS_GTT_PAIR for
+ * manual review instead of being guessed or auto-deleted.
  * Emits FAIL results only for trades outside the approved ladder.
  */
 export class TradeRiskPlugin extends BaseAuditPlugin {
@@ -55,40 +58,86 @@ export class TradeRiskPlugin extends BaseAuditPlugin {
     halfRisk: number,
     results: AuditResult[]
   ): void {
-    orders.forEach((order) => {
-      // Only check two-leg (OCO) orders which have entry implied via single-leg pair
-      // For single-leg buy orders: prices[0] = entry trigger
-      // For two-leg OCO orders: prices[0] = stop, prices[1] = target
-      if (order.type === OrderType.TWO_LEG && order.prices.length >= 2) {
-        const stop = order.prices[0];
-        // Find corresponding single-leg buy order for this ticker to get entry
-        // BUG: [HIGH] Using the first single-leg order for every two-leg order mispairs risk when a ticker has multiple GTT setups, producing false passes or false failures.
-        const buyOrder = orders.find((o) => o.type === OrderType.SINGLE && o.prices.length >= 1);
-        if (!buyOrder) {
-          return;
-        }
+    const groups = this.groupOrdersByQuantity(orders);
 
-        const entry = buyOrder.prices[0];
-        const risk = Math.abs(entry - stop) * order.qty;
+    groups.forEach(({ singles, twoLegs }, qty) => {
+      if (twoLegs.length === 0 || singles.length === 0) {
+        return;
+      }
+      if (singles.length > 1 || twoLegs.length > 1) {
+        results.push({
+          code: 'AMBIGUOUS_GTT_PAIR',
+          target: tvTicker,
+          severity: 'MEDIUM',
+          data: {
+            tvTicker,
+            quantity: qty,
+            buyOrderIds: singles.map((o) => o.id),
+            sellOrderIds: twoLegs.map((o) => o.id),
+          },
+        });
+        return;
+      }
 
-        if (!this.isValidRiskMultiple(risk, riskLimit, halfRisk)) {
-          results.push({
-            code: 'INVALID_RISK_MULTIPLE',
-            target: tvTicker,
-            severity: 'HIGH',
-            data: {
-              tvTicker,
-              orderId: order.id,
-              entry,
-              stop,
-              quantity: order.qty,
-              computedRisk: risk,
-              expectedMultiples: [halfRisk, riskLimit],
-            },
-          });
-        }
+      const riskResult = this.checkRiskPair(tvTicker, singles[0], twoLegs[0], riskLimit, halfRisk);
+      if (riskResult) {
+        results.push(riskResult);
       }
     });
+  }
+
+  /**
+   * Groups eligible single-leg and two-leg orders by quantity so each setup pairs by ticker + quantity.
+   * For single-leg buy orders: prices[0] = entry trigger.
+   * For two-leg OCO orders: prices[0] = stop, prices[1] = target.
+   */
+  private groupOrdersByQuantity(orders: Order[]): Map<number, { singles: Order[]; twoLegs: Order[] }> {
+    const groups = new Map<number, { singles: Order[]; twoLegs: Order[] }>();
+    orders.forEach((order) => {
+      const isSingle = order.type === OrderType.SINGLE && order.prices.length >= 1;
+      const isTwoLeg = order.type === OrderType.TWO_LEG && order.prices.length >= 2;
+      if (!isSingle && !isTwoLeg) {
+        return;
+      }
+
+      const group = groups.get(order.qty) ?? { singles: [], twoLegs: [] };
+      (isSingle ? group.singles : group.twoLegs).push(order);
+      groups.set(order.qty, group);
+    });
+    return groups;
+  }
+
+  /**
+   * Computes the risk multiple for one paired setup and returns a violation result if non-compliant.
+   */
+  private checkRiskPair(
+    tvTicker: string,
+    buyOrder: Order,
+    ocoOrder: Order,
+    riskLimit: number,
+    halfRisk: number
+  ): AuditResult | null {
+    const stop = ocoOrder.prices[0];
+    const entry = buyOrder.prices[0];
+    const risk = Math.abs(entry - stop) * ocoOrder.qty;
+
+    if (this.isValidRiskMultiple(risk, riskLimit, halfRisk)) {
+      return null;
+    }
+    return {
+      code: 'INVALID_RISK_MULTIPLE',
+      target: tvTicker,
+      severity: 'HIGH',
+      data: {
+        tvTicker,
+        orderId: ocoOrder.id,
+        entry,
+        stop,
+        quantity: ocoOrder.qty,
+        computedRisk: risk,
+        expectedMultiples: [halfRisk, riskLimit],
+      },
+    };
   }
 
   /**

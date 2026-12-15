@@ -44,6 +44,10 @@ export class TradeRiskSection extends BaseAuditSection implements IAuditSection 
 
   readonly onRightClick = async (result: AuditResult): Promise<boolean> => {
     const tvTicker = result.target;
+    if (result.code === 'AMBIGUOUS_GTT_PAIR') {
+      Notifier.warn(`${tvTicker} has ambiguous GTT orders that must be reviewed manually in Kite`);
+      return false;
+    }
     // Find all non-compliant orders for this ticker
     const tickerResults = this.allResults.filter((r) => r.target === tvTicker);
     const orderIds = tickerResults.map((r) => r.data?.orderId as string | undefined).filter((id): id is string => !!id);
@@ -81,7 +85,9 @@ export class TradeRiskSection extends BaseAuditSection implements IAuditSection 
     if (results.length === 0) {
       return `<span class="success-badge">✓ No ${this.title.toLowerCase()} issues</span>`;
     }
-    return `<span style="color: darkred">${this.title}: ${results.length}</span>`;
+    const manualCount = results.filter((r) => r.code === 'AMBIGUOUS_GTT_PAIR').length;
+    const manualSuffix = manualCount > 0 ? ` (${manualCount} need manual review)` : '';
+    return `<span style="color: darkred">${this.title}: ${results.length}${manualSuffix}</span>`;
   };
 
   constructor(

@@ -43,10 +43,22 @@ describe('KiteManager', () => {
       await expect(kiteManager.createOrder(invalidEvent)).rejects.toThrow('Invalid GTT event parameters');
     });
 
-    it('should handle API failure during order creation', async () => {
+    it('should propagate sell order failure without attempting buy order', async () => {
       mockKiteClient.createGTT.mockRejectedValue(new Error('API Error'));
 
       await expect(kiteManager.createOrder(validEvent)).rejects.toThrow('API Error');
+      expect(mockKiteClient.createGTT).toHaveBeenCalledTimes(1);
+    });
+
+    it('should include partial-creation context when buy order fails after sell order succeeds', async () => {
+      mockKiteClient.createGTT
+        .mockResolvedValueOnce(undefined)
+        .mockRejectedValueOnce(new Error('Buy failed'));
+
+      await expect(kiteManager.createOrder(validEvent)).rejects.toThrow(
+        'Sell GTT created for TEST (Qty: 10, SL/TP: 90/110). Buy not confirmed: Buy failed. Check Kite before retrying.'
+      );
+      expect(mockKiteClient.createGTT).toHaveBeenCalledTimes(2);
     });
 
     it('should build correct buy order request', () => {

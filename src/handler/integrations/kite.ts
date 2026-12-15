@@ -112,8 +112,13 @@ export class KiteHandler implements IKiteHandler {
 
   /** @inheritdoc */
   async handleGttCreateRequest(request: GttCreateEvent): Promise<void> {
-    await this.kiteManager.createOrder(request);
-    Notifier.success(`GTT Order Created: ${request.symb}`);
+    try {
+      await this.kiteManager.createOrder(request);
+      Notifier.success(`GTT Order Created: ${request.symb}`);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Unknown error';
+      Notifier.warn(`Failed to create GTT order: ${message}`);
+    }
   }
 
   /** @inheritdoc */

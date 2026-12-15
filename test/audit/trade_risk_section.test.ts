@@ -19,6 +19,13 @@ describe('TradeRiskSection', () => {
     data: { tvTicker, orderId, entry: 100, stop: 90, quantity: 50, computedRisk: 500, expectedMultiples: [3200, 6400] },
   });
 
+  const createAmbiguousResult = (tvTicker: string, quantity: number): AuditResult => ({
+    code: 'AMBIGUOUS_GTT_PAIR',
+    target: tvTicker,
+    severity: 'MEDIUM',
+    data: { tvTicker, quantity, buyOrderIds: ['buy-1', 'buy-2'], sellOrderIds: ['oco-1'] },
+  });
+
   beforeEach(() => {
     mockPlugin = {
       id: 'trade-risk',
@@ -75,6 +82,16 @@ describe('TradeRiskSection', () => {
       expect(notifySuccessSpy).toHaveBeenCalledWith('✓ Deleted 1 order(s) for HDFC');
     });
 
+    test('warns and does not delete for ambiguous pairing', async () => {
+      const ambiguous = createAmbiguousResult('HDFC', 400);
+      section.headerFormatter([ambiguous]);
+
+      await expect(section.onRightClick(ambiguous)).resolves.toBe(false);
+      expect(notifyWarnSpy).toHaveBeenCalled();
+      expect(notifyWarnSpy.mock.calls[0][0]).toContain('HDFC');
+      expect(mockKiteManager.deleteOrder).not.toHaveBeenCalled();
+    });
+
     test('warns when no order ID found in allResults', async () => {
       section.headerFormatter([]);
       const result: AuditResult = {
@@ -99,6 +116,13 @@ describe('TradeRiskSection', () => {
       expect(notifySuccessSpy).toHaveBeenCalled();
     });
 
+    test('does not delete ambiguous pair findings', async () => {
+      const results = [createResult('HDFC', 'ord-1'), createAmbiguousResult('TCS', 400)];
+      await section.onFixAll!(results);
+      expect(mockKiteManager.deleteOrder).toHaveBeenCalledTimes(1);
+      expect(mockKiteManager.deleteOrder).toHaveBeenCalledWith('ord-1');
+    });
+
     test('skips results without order ID', async () => {
       const results: AuditResult[] = [
         createResult('HDFC', 'ord-1'),
@@ -116,6 +140,11 @@ describe('TradeRiskSection', () => {
 
     test('shows count when results present', () => {
       expect(section.headerFormatter([createResult('HDFC', 'ord-1')])).toContain('1');
+    });
+
+    test('shows manual review count when ambiguous results present', () => {
+      const html = section.headerFormatter([createResult('HDFC', 'ord-1'), createAmbiguousResult('TCS', 400)]);
+      expect(html).toContain('1 need manual review');
     });
   });
 });
