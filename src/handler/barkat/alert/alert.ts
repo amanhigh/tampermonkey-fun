@@ -257,7 +257,16 @@ export class AlertHandler implements IAlertHandler {
 
   /** @inheritdoc */
   public async handleResetAlerts(): Promise<void> {
-    await this.alertManager.deleteAlertsForCurrentTicker();
-    Notifier.red('❌ 🚀 All alerts deleted');
+    try {
+      const deleted = await this.alertManager.deleteAlertsForCurrentTicker();
+      if (deleted) {
+        Notifier.red('❌ 🚀 All alerts deleted');
+      } else {
+        Notifier.warn('No alerts found to delete');
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Unknown error';
+      Notifier.warn(`Failed to reset alerts: ${message}`);
+    }
   }
 }

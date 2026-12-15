@@ -159,7 +159,7 @@ function createMockAlertManager(): jest.Mocked<IAlertManager> {
     getAlertsForTicker: jest.fn().mockResolvedValue([]),
     createAlertForCurrentTicker: jest.fn().mockResolvedValue({} as any),
     createAlertAtCursor: jest.fn().mockResolvedValue(null),
-    deleteAlertsForCurrentTicker: jest.fn().mockResolvedValue(undefined),
+    deleteAlertsForCurrentTicker: jest.fn().mockResolvedValue(true),
     deleteAlert: jest.fn().mockResolvedValue(undefined),
     deleteAlertAtCursor: jest.fn().mockResolvedValue(null),
     refreshAlerts: jest.fn().mockResolvedValue(0),

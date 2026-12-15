@@ -136,6 +136,24 @@ describe('KiteManager', () => {
     });
   });
 
+  describe('loadOrders', () => {
+    it('should resolve with the response passed to the client callback', async () => {
+      const response = { data: [] };
+      mockKiteClient.loadGTT.mockImplementation(async (callback) => {
+        callback(response);
+      });
+
+      await expect(kiteManager.loadOrders()).resolves.toBe(response);
+      expect(mockKiteClient.loadGTT).toHaveBeenCalledTimes(1);
+    });
+
+    it('should propagate client rejection', async () => {
+      mockKiteClient.loadGTT.mockRejectedValue(new Error('Kite down'));
+
+      await expect(kiteManager.loadOrders()).rejects.toThrow('Kite down');
+    });
+  });
+
   describe('getGttRefereshEvent', () => {
     it('should successfully get refresh event', async () => {
       const mockEvent = new GttRefreshEvent();

@@ -313,6 +313,19 @@ describe('TimeFrameManager', () => {
 
       expect(mockPublisher.publish).not.toHaveBeenCalled();
     });
+
+    it('should propagate a 404 from backend update', async () => {
+      mockTickerManager.getTicker.mockResolvedValue(
+        createMockTicker({ timeframes: [TickerTimeframe.TMN, TickerTimeframe.MN, TickerTimeframe.WK, TickerTimeframe.DL] })
+      );
+      mockTickerManager.updateTicker.mockRejectedValue(new ApiError(404, 'Ticker not found'));
+
+      await expect(timeFrameManager.toggleTimeframe(TickerTimeframe.DL)).rejects.toThrow(
+        new ApiError(404, 'Ticker not found')
+      );
+
+      expect(mockPublisher.publish).not.toHaveBeenCalled();
+    });
   });
 
   // ── Apply TimeFrame (uses Sequence) ──

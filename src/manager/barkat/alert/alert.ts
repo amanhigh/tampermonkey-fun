@@ -37,8 +37,12 @@ export interface IAlertManager {
 
   /**
    * Delete resolved alerts for the current ticker; pending alerts are skipped.
+   * Returns `false` without publishing when there are no alerts to delete.
+   * Publishes a single refresh for the captured ticker even if a deletion fails,
+   * and throws the deletion error on failure.
+   * @returns `true` when a non-empty batch was deleted, `false` otherwise
    */
-  deleteAlertsForCurrentTicker(): Promise<void>;
+  deleteAlertsForCurrentTicker(): Promise<boolean>;
 
   // ── Marked chart-line workflows ──
   /** Create and mark an alert at the captured chart cursor. */
@@ -116,17 +120,20 @@ export class AlertManager extends BaseManager implements IAlertManager {
   }
 
   /** @inheritdoc */
-  async deleteAlertsForCurrentTicker(): Promise<void> {
+  async deleteAlertsForCurrentTicker(): Promise<boolean> {
     const ticker = this.domManager.getTicker();
     const alerts = await this.getAlertsForTicker(ticker);
     const deletableAlerts = alerts.filter((alert) => alert.id !== '');
     if (deletableAlerts.length === 0) {
-      Notifier.warn('No alerts found to delete');
-      return;
+      return false;
     }
-    // BUG: [MEDIUM] One rejected deletion rejects this batch and skips the refresh publish even when other deletions succeeded.
-    await Promise.all(deletableAlerts.map(async (alert) => this.deleteAlertById(alert.id)));
-    await this.publishAlertsChanged(ticker);
+
+    try {
+      await Promise.all(deletableAlerts.map(async (alert) => this.deleteAlertById(alert.id)));
+    } finally {
+      await this.publishAlertsChanged(ticker);
+    }
+    return true;
   }
 
   // ── Marked chart-line workflows ──

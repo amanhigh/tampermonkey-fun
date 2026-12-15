@@ -145,16 +145,8 @@ export class TimeFrameManager implements ITimeFrameManager {
     const updated = isActive ? current.filter((c) => c !== code) : [...current, code];
     const sorted = toSupportedTimeframes(updated).map((tf) => tf.code);
 
-    // Persist to backend; silently skip update for untracked tickers
-    try {
-      await this.tickerManager.updateTicker(tvTicker, { timeframes: sorted });
-    } catch (error) {
-      if (ApiError.isNotFoundError(error)) {
-        // BUG: [MEDIUM] A 404 returns an unpersisted toggle as success without publishing, leaving the timeframe chip in its loading state until another render.
-        return sorted;
-      }
-      throw error;
-    }
+    // Persist to backend
+    await this.tickerManager.updateTicker(tvTicker, { timeframes: sorted });
 
     void this.publisher.publish({
       type: DomainEventType.TICKER_TIMEFRAMES_CHANGED,

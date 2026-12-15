@@ -134,15 +134,12 @@ export class PaintManager implements IPaintManager {
 
   /**
    * Paint all tickers in the given area (WATCHLIST or SCREENER).
-   * Resets the area first, then resolves watch + flag categories
-   * and paints symbol + flag + tags for every ticker.
+   * Resolves watch + flag categories first, then resets the area and
+   * paints symbol + flag + tags for every ticker.
    */
   private async paintArea(area: TickerArea): Promise<void> {
-    // BUG: [MEDIUM] Decorations are reset before category loading, so a failed lookup aborts the repaint and leaves the whole area undecorated.
-    this.resetArea(area);
-
     const tickers = [...this.domManager.getTickers(area, TickerVisibility.ALL)];
-    await this.paintTickersInArea(area, tickers);
+    await this.paintTickersInArea(area, tickers, true);
   }
 
   // ── Internal helpers ──
@@ -150,9 +147,17 @@ export class PaintManager implements IPaintManager {
   /**
    * Paint a set of tickers within a single area.
    * Shared by paintArea (full reset+repaint) and paintTickers (targeted).
+   * @param area Area whose tickers are painted
+   * @param tickers Ticker symbols to paint
+   * @param resetBeforePaint When true, the whole area is reset once the
+   * required data has loaded and before the per-ticker painting loop.
+   * An empty ticker list still resets the area so stale decorations are cleaned up.
    */
-  private async paintTickersInArea(area: TickerArea, tickers: string[]): Promise<void> {
+  private async paintTickersInArea(area: TickerArea, tickers: string[], resetBeforePaint = false): Promise<void> {
     if (tickers.length === 0) {
+      if (resetBeforePaint) {
+        this.resetArea(area);
+      }
       return;
     }
 
@@ -160,6 +165,12 @@ export class PaintManager implements IPaintManager {
 
     // Fetch all categories in parallel (10 concurrent) before touching DOM
     const categoryMap = await this.categoryManager.getBatchCategory(tickers);
+
+    // Reset only after category loading succeeded so a failed lookup
+    // never leaves the area undecorated
+    if (resetBeforePaint) {
+      this.resetArea(area);
+    }
 
     for (const ticker of tickers) {
       const $symbol = this.findSingleSymbol(area, ticker);

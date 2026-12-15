@@ -252,9 +252,12 @@ export class KiteHandler implements IKiteHandler {
    */
   private async reloadGttOrders(): Promise<void> {
     await new Promise((resolve) => setTimeout(resolve, 1000));
-    await new Promise<GttApiResponse>((resolve) => {
-      this.kiteManager.loadOrders(resolve);
-    }).then(async (response) => this.saveGttMap(response));
+    try {
+      const response = await this.kiteManager.loadOrders();
+      await this.saveGttMap(response);
+    } catch (error) {
+      Notifier.warn(`Failed to refresh GTT orders: ${(error as Error).message}`);
+    }
   }
 
   /**

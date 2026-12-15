@@ -27,10 +27,11 @@ export interface IKiteManager {
   deleteOrder(gttId: string): Promise<void>;
 
   /**
-   * Loads GTT orders and processes them with the provided callback
-   * @param callback Callback to process loaded GTT data
+   * Loads GTT orders
+   * @returns Loaded GTT orders response
+   * @throws Error when fetching GTT orders fails
    */
-  loadOrders(callback: (data: GttApiResponse) => void): void;
+  loadOrders(): Promise<GttApiResponse>;
 
   createGttOrderEvent(event: GttCreateEvent): Promise<void>;
   createGttRefreshEvent(event: GttRefreshEvent): Promise<void>;
@@ -137,9 +138,10 @@ export class KiteManager implements IKiteManager {
   }
 
   /** @inheritdoc */
-  loadOrders(callback: (data: GttApiResponse) => void): void {
-    // BUG: [MEDIUM] The discarded promise rejects on fetch failure, so the callback-only refresh never settles and cached orders stay unchanged.
-    void this.kiteClient.loadGTT(callback);
+  async loadOrders(): Promise<GttApiResponse> {
+    return await new Promise<GttApiResponse>((resolve, reject) => {
+      void this.kiteClient.loadGTT(resolve).catch(reject);
+    });
   }
 
   async createGttOrderEvent(event: GttCreateEvent): Promise<void> {
