@@ -12,7 +12,7 @@ jest.mock('../../src/util/notify', () => ({
   },
 }));
 
-const mockSaveElement = { length: 1, click: jest.fn() };
+const mockSaveElement = { length: 1, trigger: jest.fn() };
 const mockJQuery = jest.fn(() => mockSaveElement);
 
 // Setup global $
@@ -90,29 +90,29 @@ describe('TimerManager', () => {
       jest.advanceTimersByTime(60000);
 
       expect(mockJQuery).toHaveBeenCalledWith(Constants.DOM.HEADER.SAVE);
-      expect(mockSaveElement.click).toHaveBeenCalledTimes(1);
+      expect(mockSaveElement.trigger).toHaveBeenCalledTimes(1);
       expect(Notifier.success).toHaveBeenCalledWith('Workspace saved');
 
       jest.advanceTimersByTime(60000);
 
-      expect(mockSaveElement.click).toHaveBeenCalledTimes(2);
+      expect(mockSaveElement.trigger).toHaveBeenCalledTimes(2);
       expect(Notifier.success).toHaveBeenCalledTimes(2);
     });
 
     it('should not click and should not throw when the save button is missing', () => {
-      const missingElement = { length: 0, click: jest.fn() };
+      const missingElement = { length: 0, trigger: jest.fn() };
       mockJQuery.mockImplementation(() => missingElement);
       void eventBus.publish({ type: DomainEventType.FIRST_LOAD, ticker: 'TV:INFY' });
 
       expect(() => jest.advanceTimersByTime(60000)).not.toThrow();
-      expect(missingElement.click).not.toHaveBeenCalled();
-      expect(Notifier.success).toHaveBeenCalledWith('Workspace saved');
+      expect(missingElement.trigger).not.toHaveBeenCalled();
+      expect(Notifier.success).not.toHaveBeenCalled();
     });
   });
 
   describe('publish behaviour', () => {
     it('should not block later ticks on a pending consumer', () => {
-      eventBus.subscribe(DomainEventType.TIMER, () => new Promise<void>(() => undefined));
+      eventBus.subscribe(DomainEventType.TIMER, () => new Promise<void>(() => {}));
       void eventBus.publish({ type: DomainEventType.FIRST_LOAD, ticker: 'TV:INFY' });
 
       jest.advanceTimersByTime(60000);

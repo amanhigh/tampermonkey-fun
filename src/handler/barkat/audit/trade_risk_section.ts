@@ -1,6 +1,4 @@
-import { AuditResult } from '../../../models/barkat/audit/audit';
-import { IAuditSection } from './audit_section';
-import { IAudit } from '../../../models/barkat/audit/audit';
+import { AuditResult, IAuditSection, IAudit } from '../../../models/barkat/audit/audit';
 import { BaseAuditSection } from './audit_section_base';
 import { ITickerHandler } from '../market/ticker';
 import { IKiteManager } from '../../../manager/integrations/kite';
@@ -19,7 +17,8 @@ import { Constants } from '../../../models/shared/constant';
 export class TradeRiskSection extends BaseAuditSection implements IAuditSection {
   readonly id = Constants.AUDIT.PLUGINS.TRADE_RISK;
   readonly title = 'Trade Risk Multiple';
-  readonly description = 'GTT orders whose risk size is not a valid multiple of the configured risk unit (6400 / 3200)';
+  readonly description =
+    'GTT orders whose risk size is not a valid half, full, or double multiple of the configured risk unit';
   readonly order = 10;
 
   // Action labels
@@ -44,9 +43,15 @@ export class TradeRiskSection extends BaseAuditSection implements IAuditSection 
 
   readonly onRightClick = async (result: AuditResult): Promise<boolean> => {
     const tvTicker = result.target;
+    if (result.code === 'AMBIGUOUS_GTT_PAIR') {
+      Notifier.warn(`${tvTicker} has ambiguous GTT orders that must be reviewed manually in Kite`);
+      return false;
+    }
     // Find all non-compliant orders for this ticker
     const tickerResults = this.allResults.filter((r) => r.target === tvTicker);
-    const orderIds = tickerResults.map((r) => r.data?.orderId as string | undefined).filter((id): id is string => !!id);
+    const orderIds = tickerResults
+      .map((r) => r.data?.['orderId'] as string | undefined)
+      .filter((id): id is string => !!id);
 
     if (orderIds.length === 0) {
       Notifier.warn('No order ID found for this finding');
@@ -66,7 +71,7 @@ export class TradeRiskSection extends BaseAuditSection implements IAuditSection 
     let totalDeleted = 0;
     const deletePromises: Promise<void>[] = [];
     results.forEach((result) => {
-      const orderId = result.data?.orderId as string | undefined;
+      const orderId = result.data?.['orderId'] as string | undefined;
       if (orderId) {
         deletePromises.push(this.kiteManager.deleteOrder(orderId));
         totalDeleted++;
@@ -81,7 +86,9 @@ export class TradeRiskSection extends BaseAuditSection implements IAuditSection 
     if (results.length === 0) {
       return `<span class="success-badge">✓ No ${this.title.toLowerCase()} issues</span>`;
     }
-    return `<span style="color: darkred">${this.title}: ${results.length}</span>`;
+    const manualCount = results.filter((r) => r.code === 'AMBIGUOUS_GTT_PAIR').length;
+    const manualSuffix = manualCount > 0 ? ` (${manualCount} need manual review)` : '';
+    return `<span style="color: darkred">${this.title}: ${results.length}${manualSuffix}</span>`;
   };
 
   constructor(

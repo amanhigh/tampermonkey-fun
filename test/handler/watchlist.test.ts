@@ -89,7 +89,9 @@ describe('WatchListHandler', () => {
     it('should NOT do full refresh', async () => {
       handler.markCategorySelectedTickers(WatchCategoryId.READY);
 
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await new Promise((resolve) => {
+        setTimeout(resolve, 0);
+      });
 
       expect(mockWatchlistManager.refresh).not.toHaveBeenCalled();
     });
@@ -102,7 +104,9 @@ describe('WatchListHandler', () => {
       handler.toggleReadyCurrentTicker();
 
       // toggleReadyState is fire-and-forget, flush microtasks
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await new Promise((resolve) => {
+        setTimeout(resolve, 0);
+      });
 
       expect(mockCategoryManager.toggleReadyState).toHaveBeenCalledWith('SYK');
     });
@@ -116,7 +120,9 @@ describe('WatchListHandler', () => {
     it('should NOT do full refresh', async () => {
       handler.toggleReadyCurrentTicker();
 
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await new Promise((resolve) => {
+        setTimeout(resolve, 0);
+      });
 
       expect(mockWatchlistManager.refresh).not.toHaveBeenCalled();
     });

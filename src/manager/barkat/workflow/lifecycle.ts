@@ -59,7 +59,7 @@ export interface ILifecycleManager {
 export class LifecycleManager implements ILifecycleManager {
   // Ordered lifecycle cleanup requires each collaborator (ticker, category,
   // alert ticker, publisher, alert, price alert, investing) to be explicit.
-  // eslint-disable-next-line max-params
+  // eslint-disable-next-line max-params -- ordered cleanup requires each collaborator explicit
   constructor(
     private readonly tickerClient: ITickerClient,
     private readonly categoryManager: ICategoryManager,
@@ -92,10 +92,10 @@ export class LifecycleManager implements ILifecycleManager {
     const alertTickers = await this.alertTickerManager.getAlertTickersForTicker(ticker);
 
     // 2. Fetch all backend price alerts for this ticker
-    const priceAlerts = await this.alertManager.getAllAlerts(ticker);
+    const priceAlerts = await this.alertManager.getAlertsForTicker(ticker);
 
     // 3. Validate no pending alerts exist (alerts without alert_id)
-    const pendingAlerts = priceAlerts.filter((a) => !a.alert_id);
+    const pendingAlerts = priceAlerts.filter((a) => !a.id);
     if (pendingAlerts.length > 0) {
       throw new Error(
         `Cannot stop tracking ${ticker}: ${pendingAlerts.length} pending alert(s) must be resolved first. Delete or refresh pending alerts before stopping tracking.`
@@ -104,12 +104,12 @@ export class LifecycleManager implements ILifecycleManager {
 
     // 4. Delete each remote Investing.com price alert (fail-fast)
     for (const alert of priceAlerts) {
-      await this.investingClient.deleteAlert(new Alert(alert.alert_id!, '', 0));
+      await this.investingClient.deleteAlert(new Alert(alert.id, '', 0));
     }
 
     // 5. Delete each backend price-alert record (fail-fast)
     for (const alert of priceAlerts) {
-      await this.priceAlertClient.deletePriceAlert(alert.alert_id!);
+      await this.priceAlertClient.deletePriceAlert(alert.id);
     }
 
     // 6. Explicitly delete linked alert ticker records before ticker cascade

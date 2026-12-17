@@ -52,7 +52,11 @@ export class KiteClient extends BaseClient implements IKiteClient {
     if (!token) {
       throw new Error('Auth token not found in localStorage');
     }
-    return JSON.parse(token);
+    const parsed: unknown = JSON.parse(token);
+    if (typeof parsed !== 'string') {
+      throw new Error('Invalid auth token in localStorage');
+    }
+    return parsed;
   }
 
   /**

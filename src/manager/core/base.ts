@@ -58,7 +58,6 @@ export abstract class BaseManager implements IBaseManager {
     const allItems: TItem[] = [];
     let offset = 0;
 
-    // eslint-disable-next-line no-constant-condition
     while (true) {
       const page = await fetchPage(offset, pageLimit);
       const items = extractItems(page);

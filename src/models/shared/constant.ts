@@ -104,7 +104,6 @@ export const Constants = Object.freeze({
       NAME: 'div[class*=mainTitle][class*=withAction]', // For main title element (company name only, excludes EMA/Aman labels)
       TICKER: '#header-toolbar-symbol-search span[class^="value"]', // For ticker display (changed from > div to span[class^="value"])
       EXCHANGE: 'div[class*=exchangeTitle]', // For exchange name
-      LTP: 'div[data-test-id-value-title="C"] > div[class^=valueValue]', // For last traded price (closing price from legend)
     },
     HEADER: {
       MAIN: '#header-toolbar-symbol-search', // Old name: headerSelector
@@ -115,7 +114,6 @@ export const Constants = Object.freeze({
     POPUPS: {
       SEARCH: 'input[class^=search]', // Old name: searchPopupSelector
       CLOSE_TEXTBOX: 'button:contains("Ok")', // Old name: closeTextboxSelector
-      AUTO_ALERT: "span:contains('Copy price')", // Old name: autoAlertSelector
     },
     ORDER_PANEL: {
       CLOSE: 'button[data-name="close"]', // Old name: orderPanelCloseSelector

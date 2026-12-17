@@ -46,18 +46,18 @@ export class JournalSyncHandler implements IJournalSyncHandler {
   /** @inheritdoc */
   public publishBarkatJournalOpen(): void {
     const journalMatch = window.location.pathname.match(/^\/journal\/([^/]+)$/);
-    if (!journalMatch) {
+    const journalId = journalMatch?.at(1);
+    if (!journalId) {
       return;
     }
-
-    const journalId = journalMatch[1];
     void this.journalManager.publishJournalOpenedEvent(journalId);
   }
 
   /** @inheritdoc */
   public async publishTvJournalRecorded(journalId: string): Promise<void> {
-    await this.journalManager.publishJournalOpenEvent(journalId).catch((error) => {
-      throw new Error(`Failed to publish journal open event: ${error}`);
+    await this.journalManager.publishJournalOpenEvent(journalId).catch((error: unknown) => {
+      const message = error instanceof Error ? error.message : String(error);
+      throw new Error(`Failed to publish journal open event: ${message}`);
     });
   }
 

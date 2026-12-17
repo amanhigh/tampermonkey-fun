@@ -56,8 +56,8 @@ export interface CreateJournalRequest {
   type: JournalType;
   status: JournalStatus;
   images: CreateJournalImageRequest[];
-  tags?: CreateJournalTagRequest[];
-  notes?: CreateJournalNoteRequest[];
+  tags?: CreateJournalTagRequest[] | undefined;
+  notes?: CreateJournalNoteRequest[] | undefined;
 }
 
 export interface CreateJournalInput {

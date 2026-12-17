@@ -20,17 +20,25 @@ import { isTimeframeReviewExempt } from '../../../models/barkat/market/ticker';
 // Ordered catalog of all timeframe metadata with pre-built lookup maps.
 // Single source of truth for ranking, toolbar position, style, and display order.
 
+const MONTHLY_TIMEFRAME: Timeframe = { code: TickerTimeframe.MN, label: 'M', rank: 3, toolbar: 4, style: 'VH' };
+
 const TIMEFRAMES: readonly Timeframe[] = [
   { code: TickerTimeframe.YR, label: '12M', rank: 0, toolbar: 7, style: 'H' },
   { code: TickerTimeframe.SMN, label: '6M', rank: 1, toolbar: 6, style: 'I' },
   { code: TickerTimeframe.TMN, label: '3M', rank: 2, toolbar: 5, style: 'T' },
-  { code: TickerTimeframe.MN, label: 'M', rank: 3, toolbar: 4, style: 'VH' },
+  MONTHLY_TIMEFRAME,
   { code: TickerTimeframe.WK, label: 'W', rank: 4, toolbar: 3, style: 'H' },
   { code: TickerTimeframe.DL, label: 'D', rank: 5, toolbar: 2, style: 'I' },
 ];
 
 const TIMEFRAME_BY_CODE: ReadonlyMap<TickerTimeframe, Timeframe> = new Map(TIMEFRAMES.map((tf) => [tf.code, tf]));
 const TIMEFRAME_BY_TOOLBAR: ReadonlyMap<number, Timeframe> = new Map(TIMEFRAMES.map((tf) => [tf.toolbar, tf]));
+const INTERVAL_BY_LABEL: ReadonlyMap<string, TickerTimeframe> = new Map<string, TickerTimeframe>([
+  ...TIMEFRAMES.map((tf) => [tf.label, tf.code] as const),
+  ['1M', TickerTimeframe.MN],
+  ['1W', TickerTimeframe.WK],
+  ['1D', TickerTimeframe.DL],
+]);
 const SEQUENCE_BY_TIMEFRAME: ReadonlyMap<TickerTimeframe, Sequence> = new Map([
   [TickerTimeframe.YR, YR_SEQUENCE],
   [TickerTimeframe.SMN, SMN_SEQUENCE],
@@ -88,6 +96,12 @@ export interface ITimeFrameManager {
   /** Get currently selected timeframe from the DOM toolbar.
    * @returns Current timeframe metadata */
   getCurrentConfig(): Timeframe;
+
+  /** Resolve a TradingView interval string to a timeframe code.
+   * @param interval - Interval string to resolve (e.g. '12M', '1D')
+   * @returns Matching timeframe code, or null for empty/unrecognized
+   *   intervals. Callers needing a mandatory timeframe must throw on null. */
+  resolveInterval(interval: string): TickerTimeframe | null;
 }
 
 // ── Manager Implementation ──
@@ -120,7 +134,7 @@ export class TimeFrameManager implements ITimeFrameManager {
   async getTimeFrameInfo(ticker: string): Promise<TimeframeInfo> {
     try {
       const record = await this.tickerManager.getTicker(ticker);
-      const active = toSupportedTimeframes(record.timeframes as TickerTimeframe[]);
+      const active = toSupportedTimeframes(record.timeframes);
       return {
         activeCodes: active.map((tf) => tf.code),
         reviewExempt: isTimeframeReviewExempt(record.type),
@@ -145,15 +159,8 @@ export class TimeFrameManager implements ITimeFrameManager {
     const updated = isActive ? current.filter((c) => c !== code) : [...current, code];
     const sorted = toSupportedTimeframes(updated).map((tf) => tf.code);
 
-    // Persist to backend; silently skip update for untracked tickers
-    try {
-      await this.tickerManager.updateTicker(tvTicker, { timeframes: sorted });
-    } catch (error) {
-      if (ApiError.isNotFoundError(error)) {
-        return sorted;
-      }
-      throw error;
-    }
+    // Persist to backend
+    await this.tickerManager.updateTicker(tvTicker, { timeframes: sorted });
 
     void this.publisher.publish({
       type: DomainEventType.TICKER_TIMEFRAMES_CHANGED,
@@ -188,7 +195,10 @@ export class TimeFrameManager implements ITimeFrameManager {
     if (position < 0 || position >= resolvedSequence.length) {
       return false;
     }
-    const code = resolvedSequence[position];
+    const code = resolvedSequence.at(position);
+    if (!code) {
+      return false;
+    }
     return this.applyTimeframe(code);
   }
 
@@ -202,16 +212,25 @@ export class TimeFrameManager implements ITimeFrameManager {
   }
 
   /** @inheritdoc */
+  resolveInterval(interval: string): TickerTimeframe | null {
+    const trimmed = interval.trim();
+    if (!trimmed) {
+      return null;
+    }
+    return INTERVAL_BY_LABEL.get(trimmed) ?? null;
+  }
+
+  /** @inheritdoc */
   getCurrentConfig(): Timeframe {
     const $activeButton = $(`${Constants.DOM.HEADER.TIMEFRAME}[aria-checked="true"]`);
 
     if ($activeButton.length === 0) {
       Notifier.warn('Timeframe Detection Failed - Using Monthly as Fallback');
-      return TIMEFRAME_BY_CODE.get(TickerTimeframe.MN)!;
+      return MONTHLY_TIMEFRAME;
     }
 
     const index = $(Constants.DOM.HEADER.TIMEFRAME).index($activeButton);
-    return TIMEFRAME_BY_TOOLBAR.get(index) ?? TIMEFRAME_BY_CODE.get(TickerTimeframe.MN)!;
+    return TIMEFRAME_BY_TOOLBAR.get(index) ?? MONTHLY_TIMEFRAME;
   }
 
   // ── Private Helpers ──
@@ -234,7 +253,7 @@ export class TimeFrameManager implements ITimeFrameManager {
     if ($timeframe.length === 0) {
       return false;
     }
-    $timeframe.click();
+    $timeframe.trigger('click');
     return true;
   }
 }

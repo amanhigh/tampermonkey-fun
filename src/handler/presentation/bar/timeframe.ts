@@ -156,7 +156,7 @@ export class TimeFrameBar extends BaseBar<TimeFrameBarData> implements ITimeFram
   // ── Optional indicators (Barkat analysis overlay) ──
 
   /** @inheritdoc */
-  protected get supportsIndicators(): boolean {
+  protected override get supportsIndicators(): boolean {
     return true;
   }
 
@@ -167,7 +167,7 @@ export class TimeFrameBar extends BaseBar<TimeFrameBarData> implements ITimeFram
    *
    * @inheritdoc
    */
-  protected shouldLoadIndicators(data: TimeFrameBarData): boolean {
+  protected override shouldLoadIndicators(data: TimeFrameBarData): boolean {
     return !data.reviewExempt;
   }
 
@@ -197,7 +197,7 @@ export class TimeFrameBar extends BaseBar<TimeFrameBarData> implements ITimeFram
    *
    * @inheritdoc
    */
-  protected async loadIndicators(data: TimeFrameBarData): Promise<readonly BarIndicatorUpdate[]> {
+  protected override async loadIndicators(data: TimeFrameBarData): Promise<readonly BarIndicatorUpdate[]> {
     const analysis = await this.barkatManager.getTickerAnalysis(data.ticker);
     const updates: BarIndicatorUpdate[] = [];
 
@@ -238,7 +238,7 @@ export class TimeFrameBar extends BaseBar<TimeFrameBarData> implements ITimeFram
   // ── Post-paint hook — delegated chip bindings ──
 
   /** @inheritdoc */
-  protected onPaint($root: JQuery, _data: TimeFrameBarData): void {
+  protected override onPaint($root: JQuery, _data: TimeFrameBarData): void {
     this.bindChipClicks($root);
   }
 
@@ -250,10 +250,9 @@ export class TimeFrameBar extends BaseBar<TimeFrameBarData> implements ITimeFram
    */
   private bindChipClicks($root: JQuery): void {
     const chipSelector = `.${this.bemElement('chip')}`;
-    // eslint-disable-next-line @typescript-eslint/no-misused-promises
     $root.off(`click.${EVENT_NS}`, chipSelector).on(`click.${EVENT_NS}`, chipSelector, (e) => {
       e.stopPropagation();
-      void this.handleChipClick($(e.currentTarget));
+      void this.handleChipClick($(e.currentTarget as HTMLElement));
     });
   }
 

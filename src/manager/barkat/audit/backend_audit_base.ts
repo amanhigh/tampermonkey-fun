@@ -73,7 +73,7 @@ export abstract class BackendAuditPlugin extends BaseAuditPlugin {
     return {
       code: finding.code,
       target: finding.target,
-      severity: finding.severity as AuditResult['severity'],
+      severity: finding.severity,
       data: finding.data,
     };
   }

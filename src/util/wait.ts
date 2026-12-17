@@ -94,7 +94,7 @@ export class WaitUtil implements IWaitUtil {
     this.waitJEE(
       selector,
       (e) => {
-        e.click();
+        e.trigger('click');
         callback();
       },
       3,

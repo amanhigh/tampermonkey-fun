@@ -86,7 +86,11 @@ export class DomManager implements IDomManager {
 
   /** @inheritdoc */
   getName(): string {
-    return $(Constants.DOM.BASIC.NAME)[0].innerHTML;
+    const element = $(Constants.DOM.BASIC.NAME).get(0);
+    if (!element) {
+      throw new Error('Name not found');
+    }
+    return element.innerHTML;
   }
 
   /** @inheritdoc */
@@ -183,6 +187,6 @@ export class DomManager implements IDomManager {
       nextIndex = 0;
     }
 
-    return tickers[nextIndex];
+    return tickers.at(nextIndex) ?? currentTicker;
   }
 }

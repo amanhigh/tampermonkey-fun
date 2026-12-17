@@ -15,8 +15,6 @@ import { AlertClicked, AlertClickAction } from '../../../models/shared/events';
 import { ITickerHandler } from '../market/ticker';
 import { IAlertTickerHandler } from './alert_ticker';
 
-import { PairInfo } from '../../../models/barkat/alert/alert';
-
 /**
  * Interface for managing alert operations
  */
@@ -26,14 +24,9 @@ export interface IAlertHandler {
    */
   createAlertsFromTextBox(input: string): Promise<void>;
 
-  /**
-   * Creates alert at cursor price position
-   */
+  /** Creates a backend alert and its marked chart line at the captured cursor anchor. */
   createAlertAtCursor(): Promise<void>;
-
-  /**
-   * Deletes alerts near cursor price
-   */
+  /** Deletes the unique backend alert corresponding to the hovered marked line. */
   deleteAlertAtCursor(): Promise<void>;
 
   /**
@@ -75,7 +68,7 @@ export interface IAlertHandler {
  * Handles alert operations and user interactions
  */
 export class AlertHandler implements IAlertHandler {
-  // eslint-disable-next-line max-params
+  // eslint-disable-next-line max-params -- Factory-injected collaborators; grouping would hide dependencies
   constructor(
     private readonly alertManager: IAlertManager,
     private readonly tradingViewManager: ITradingViewManager,
@@ -88,7 +81,7 @@ export class AlertHandler implements IAlertHandler {
 
   /** @inheritdoc */
   public async createAlertsFromTextBox(input: string): Promise<void> {
-    const prices = String(input).trim().split(' ');
+    const prices = input.trim().split(' ');
     for (const p of prices) {
       const price = parseFloat(p);
       await this.createAlertAndNotify(price);
@@ -105,12 +98,12 @@ export class AlertHandler implements IAlertHandler {
    * @param alertPrice Price at which alert was created
    * @private
    */
-  private notifyAlertCreation(alertPrice: number, pairInfo: PairInfo): void {
+  private notifyAlertCreation(alertPrice: number, name: string): void {
     const ltp = this.tradingViewManager.getLastTradedPrice();
     if (alertPrice > ltp) {
-      Notifier.success(`👆  ${pairInfo.name} - ${alertPrice}`);
+      Notifier.success(`👆  ${name} - ${alertPrice}`);
     } else {
-      Notifier.red(`👇 ${pairInfo.name}  - ${alertPrice}`);
+      Notifier.red(`👇 ${name}  - ${alertPrice}`);
     }
   }
 
@@ -120,13 +113,16 @@ export class AlertHandler implements IAlertHandler {
    */
   private async createAlertAndNotify(price: number): Promise<void> {
     const pairInfo = await this.alertManager.createAlertForCurrentTicker(price);
-    this.notifyAlertCreation(price, pairInfo);
+    this.notifyAlertCreation(price, pairInfo.name);
   }
 
   /** @inheritdoc */
   public async createAlertAtCursor(): Promise<void> {
-    const price = await this.tradingViewManager.getCursorPrice();
-    await this.createAlertAndNotify(price);
+    const result = await this.alertManager.createAlertAtCursor();
+    if (!result) {
+      return;
+    }
+    this.notifyAlertCreation(result.price, result.name);
   }
 
   /**
@@ -142,9 +138,11 @@ export class AlertHandler implements IAlertHandler {
 
   /** @inheritdoc */
   public async deleteAlertAtCursor(): Promise<void> {
-    const price = await this.tradingViewManager.getCursorPrice();
-    await this.alertManager.deleteAlertsByPrice(price);
-    Notifier.red(`❌ Alerts deleted around price: ${price}`);
+    const result = await this.alertManager.deleteAlertAtCursor();
+    if (result === null) {
+      return;
+    }
+    Notifier.red(`❌ Alert deleted around price: ${result}`);
   }
 
   /**
@@ -194,8 +192,10 @@ export class AlertHandler implements IAlertHandler {
       case AlertClickAction.OPEN:
         void this.handleOpenAction(event);
         break;
-      default:
-        throw new Error(`Unknown alert action: ${event.action}`);
+      default: {
+        const unknownAction: string = event.action;
+        throw new Error(`Unknown alert action: ${unknownAction}`);
+      }
     }
   }
 
@@ -259,7 +259,16 @@ export class AlertHandler implements IAlertHandler {
 
   /** @inheritdoc */
   public async handleResetAlerts(): Promise<void> {
-    await this.alertManager.deleteAllAlerts();
-    Notifier.red('❌ 🚀 All alerts deleted');
+    try {
+      const deleted = await this.alertManager.deleteAlertsForCurrentTicker();
+      if (deleted) {
+        Notifier.red('❌ 🚀 All alerts deleted');
+      } else {
+        Notifier.warn('No alerts found to delete');
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Unknown error';
+      Notifier.warn(`Failed to reset alerts: ${message}`);
+    }
   }
 }

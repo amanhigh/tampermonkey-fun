@@ -24,7 +24,7 @@ const EMOJI = {
  * Extends {@link IBaseBar} which provides `refresh`
  * and `registerEvents` from the BaseBar lifecycle.
  */
-// eslint-disable-next-line @typescript-eslint/no-empty-object-type
+// eslint-disable-next-line @typescript-eslint/no-empty-object-type -- intentionally empty marker interface; identity only, no members
 export interface IAlertSummaryBar extends IBaseBar {}
 
 /**
@@ -113,7 +113,7 @@ export class AlertSummaryBar extends BaseBar<readonly Alert[] | null> implements
   // ── Post-paint hook — delegated pill clicks ──
 
   /** @inheritdoc */
-  protected onPaint($root: JQuery, data: readonly Alert[] | null): void {
+  protected override onPaint($root: JQuery, data: readonly Alert[] | null): void {
     this.bindPillClicks($root, data);
   }
 
@@ -126,7 +126,6 @@ export class AlertSummaryBar extends BaseBar<readonly Alert[] | null> implements
    */
   private bindPillClicks($root: JQuery, data: readonly Alert[] | null): void {
     const pillSelector = `[${this.bemDataAttr('index')}]`;
-    // eslint-disable-next-line @typescript-eslint/no-misused-promises
     $root.off('click', pillSelector).on('click', pillSelector, (event: JQuery.ClickEvent) => {
       event.stopPropagation();
       this.handlePillClick(event, data);
@@ -156,7 +155,10 @@ export class AlertSummaryBar extends BaseBar<readonly Alert[] | null> implements
       return;
     }
 
-    const alert = data[num];
+    const alert = data.at(num);
+    if (!alert) {
+      return;
+    }
     if (alert.id === '') {
       Notifier.warn('Pending alerts cannot be deleted');
       return;

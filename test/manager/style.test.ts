@@ -5,7 +5,7 @@ import { IObserveUtil } from '../../src/util/observer';
 import { TickerTimeframe, Timeframe } from '../../src/models/barkat/market/timeframe';
 import { Constants } from '../../src/models/shared/constant';
 
-const mockJQueryElement = { length: 1, click: jest.fn().mockReturnThis() };
+const mockJQueryElement = { length: 1, trigger: jest.fn().mockReturnThis() };
 const mockJQuery = jest.fn(() => mockJQueryElement);
 (global as any).$ = mockJQuery;
 
@@ -97,7 +97,7 @@ describe('StyleManager', () => {
     jest.spyOn(console, 'debug').mockImplementation(() => {});
 
     mockJQueryElement.length = 1;
-    mockJQueryElement.click = jest.fn().mockReturnThis();
+    mockJQueryElement.trigger = jest.fn().mockReturnThis();
     mockJQuery.mockReturnValue(mockJQueryElement);
     mockWaitUtil = {
       waitEE: jest.fn(),
@@ -113,6 +113,7 @@ describe('StyleManager', () => {
       apply: jest.fn(),
       applyTimeframe: jest.fn(),
       getCurrentConfig: jest.fn(),
+      resolveInterval: jest.fn(),
     };
     styleManager = new StyleManager(mockWaitUtil, mockTimeFrameManager, mockObserveUtil);
   });
@@ -134,7 +135,7 @@ describe('StyleManager', () => {
     it('should select toolbar at valid index', () => {
       styleManager.selectToolbar(3);
       expect(mockJQuery).toHaveBeenCalledWith(`${Constants.DOM.TOOLBARS.MAIN}:nth(3)`);
-      expect(mockJQueryElement.click).toHaveBeenCalledTimes(1);
+      expect(mockJQueryElement.trigger).toHaveBeenCalledTimes(1);
     });
     it('should throw error for negative index', () => {
       expect(() => styleManager.selectToolbar(-1)).toThrow('Invalid toolbar index: -1');
@@ -314,7 +315,7 @@ describe('StyleManager', () => {
       openMenu(hdz);
       styleManager.applyStyle('HDZ');
       expect(mockJQuery).toHaveBeenCalledWith(`${Constants.DOM.TOOLBARS.MAIN}:nth(2)`);
-      expect(mockJQueryElement.click).toHaveBeenCalledTimes(1);
+      expect(mockJQueryElement.trigger).toHaveBeenCalledTimes(1);
       expect(hdz.row.click).toHaveBeenCalledTimes(1);
     });
     it('should handle zone style application workflow', () => {
@@ -359,7 +360,7 @@ describe('StyleManager', () => {
       expect(() => styleManager.selectToolbar(1)).toThrow('jQuery failed');
     });
     it('should handle click errors gracefully', () => {
-      const mockElement = { ...mockJQueryElement, length: 1, click: jest.fn(() => { throw new Error('Click failed'); }) };
+      const mockElement = { ...mockJQueryElement, length: 1, trigger: jest.fn(() => { throw new Error('Click failed'); }) };
       mockJQuery.mockReturnValue(mockElement);
       expect(() => styleManager.selectToolbar(1)).toThrow('Click failed');
     });
@@ -379,7 +380,7 @@ describe('StyleManager', () => {
     beforeEach(() => {
       jest.clearAllMocks();
       mockJQueryElement.length = 1;
-      mockJQueryElement.click = jest.fn().mockReturnThis();
+      mockJQueryElement.trigger = jest.fn().mockReturnThis();
       mockJQuery.mockReturnValue(mockJQueryElement);
     });
     it('should handle multiple rapid toolbar selections', () => {
@@ -387,7 +388,7 @@ describe('StyleManager', () => {
         styleManager.selectToolbar(i);
       }
       expect(mockJQuery).toHaveBeenCalledTimes(11);
-      expect(mockJQueryElement.click).toHaveBeenCalledTimes(11);
+      expect(mockJQueryElement.trigger).toHaveBeenCalledTimes(11);
     });
     it('should handle zone style with various timeframe configurations', () => {
       const configs: Timeframe[] = [

@@ -14,6 +14,11 @@ format:
     just _title "FORMAT" "TypeScript"
     {{prettier}} --write "src/**/*.ts"
 
+[private]
+_format-check:
+    just _title "FORMAT" "Check"
+    {{prettier}} --check "src/**/*.ts"
+
 [group('core')]
 [doc('Run TypeScript compilation check')]
 compile dir="":
@@ -21,7 +26,7 @@ compile dir="":
     @if [ -n "{{dir}}" ]; then \
         {{tsc}} --noEmit "src/{{dir}}/**/*.ts"; \
     else \
-        {{tsc}} --noEmit; \
+        {{tsc}} --noEmit -p tsconfig.strict.json; \
     fi
 
 [group('quality')]
@@ -31,8 +36,8 @@ lint:
     {{eslint}} .
 
 [group('core')]
-[doc('Format, compile, and lint')]
-build: format compile lint
+[doc('Check format, compile, and lint')]
+build: _format-check compile lint
     just _title "BUILD" "Complete"
 
 # ── Test ──

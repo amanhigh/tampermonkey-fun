@@ -16,6 +16,6 @@ async function fetchExample(): Promise<string> {
   return data.uuid;
 }
 
-main().catch((e) => {
+main().catch((e: unknown) => {
   console.info(e);
 });

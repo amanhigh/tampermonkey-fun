@@ -828,7 +828,9 @@ describe('BaseBar', () => {
       } as unknown as JQuery.ContextMenuEvent;
 
       handler(mockEvent);
-      await new Promise((r) => setTimeout(r, 0));
+      await new Promise((r) => {
+        setTimeout(r, 0);
+      });
 
       expect(bar.lastRightClickData).toEqual({ label: 'Async', count: 1 });
       expect(mockEvent.preventDefault).toHaveBeenCalled();

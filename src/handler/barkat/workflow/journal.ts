@@ -2,7 +2,6 @@
  * Interface and implementations for journal handling operations
  */
 
-import { IOsClient } from '../../../client/kohan/os';
 import { IJournalManager } from '../../../manager/barkat/workflow/journal';
 import { ISmartPrompt, SmartChoiceGroup, SmartPromptResponseType } from '../../../util/smart';
 import { IUIUtil } from '../../../util/ui';
@@ -55,10 +54,9 @@ export interface IJournalHandler {
  * Handles journal operations and user interactions
  */
 export class JournalHandler implements IJournalHandler {
-  // eslint-disable-next-line max-params
+  // eslint-disable-next-line max-params -- Factory-injected collaborators; grouping would hide dependencies
   constructor(
     private readonly domManager: DomManager,
-    private readonly osClient: IOsClient,
     private readonly journalManager: IJournalManager,
     private readonly smartPrompt: ISmartPrompt,
     private readonly uiUtil: IUIUtil,
@@ -161,8 +159,9 @@ export class JournalHandler implements IJournalHandler {
         status: 'FAIL',
         topTimeframe: timeframe,
       })
-      .catch((error) => {
-        throw new Error(`Failed to record journal entry: ${error}`);
+      .catch((error: unknown) => {
+        const message = error instanceof Error ? error.message : String(error);
+        throw new Error(`Failed to record journal entry: ${message}`);
       });
 
     await this.journalSyncHandler.publishTvJournalRecorded(journal.id);
@@ -184,7 +183,7 @@ export class JournalHandler implements IJournalHandler {
     // Step 2: Capture checklist region screenshot
     let checklistScreenshot = null;
     try {
-      checklistScreenshot = await this.osClient.screenshotRegion(ticker, type);
+      checklistScreenshot = await this.journalManager.captureRegionScreenshot(ticker, type);
     } catch (error) {
       // API returns 409 when user aborts the region selection
       if ((error as Error).message.includes('409')) {
@@ -223,8 +222,9 @@ export class JournalHandler implements IJournalHandler {
     type: JournalActionType,
     timeframe: TickerTimeframe
   ): Promise<Awaited<ReturnType<IJournalManager['screenshotTicker']>>> {
-    return this.journalManager.screenshotTicker(ticker, type, timeframe).catch((error) => {
-      throw new Error(`Failed to take screenshot journal entry: ${error}`);
+    return this.journalManager.screenshotTicker(ticker, type, timeframe).catch((error: unknown) => {
+      const message = error instanceof Error ? error.message : String(error);
+      throw new Error(`Failed to take screenshot journal entry: ${message}`);
     });
   }
 
@@ -245,8 +245,9 @@ export class JournalHandler implements IJournalHandler {
         topTimeframe: timeframe,
         notes: this.createSetupNotes(note),
       })
-      .catch((error) => {
-        throw new Error(`Failed to record journal entry: ${error}`);
+      .catch((error: unknown) => {
+        const message = error instanceof Error ? error.message : String(error);
+        throw new Error(`Failed to record journal entry: ${message}`);
       });
 
     await this.categoryManager.publishCategoryChanged([ticker]);
@@ -366,7 +367,7 @@ export class JournalHandler implements IJournalHandler {
       }
       return { reason, timeframe: null };
     } catch (error) {
-      throw new Error(`Failed to show reason modal: ${error}`);
+      throw new Error(`Failed to show reason modal: ${(error as Error).message}`);
     } finally {
       await this.tvManager.setSwiftKeysState(true);
     }
@@ -393,7 +394,7 @@ export class JournalHandler implements IJournalHandler {
         'Save Note'
       );
     } catch (error) {
-      throw new Error(`Failed to show setup note modal: ${error}`);
+      throw new Error(`Failed to show setup note modal: ${(error as Error).message}`);
     } finally {
       await this.tvManager.setSwiftKeysState(true);
     }
@@ -415,7 +416,7 @@ export class JournalHandler implements IJournalHandler {
 
       return response.primarySelection as JournalResultStatus;
     } catch (error) {
-      throw new Error(`Failed to show result status modal: ${error}`);
+      throw new Error(`Failed to show result status modal: ${(error as Error).message}`);
     } finally {
       await this.tvManager.setSwiftKeysState(true);
     }

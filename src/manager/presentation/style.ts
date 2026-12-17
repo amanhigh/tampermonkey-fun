@@ -69,7 +69,7 @@ export class StyleManager implements IStyleManager {
       throw new Error(`Toolbar with index ${index} not found`);
     }
 
-    toolbar.click();
+    toolbar.trigger('click');
   }
 
   /** @inheritdoc */

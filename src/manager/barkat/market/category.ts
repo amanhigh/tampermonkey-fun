@@ -137,18 +137,14 @@ export class CategoryManager implements ICategoryManager {
       return;
     }
 
-    await Promise.all(tickers.map(async (ticker) => this.syncBackend(ticker, update)));
-
-    await this.publishCategoryChanged(tickers);
+    await this.syncTickersAndPublish(tickers, update);
   }
 
   /** @inheritdoc */
   async recordFlagCategory(categoryId: FlagCategoryId, tickers: string[]): Promise<void> {
     const cat = FlagClassifier.findById(categoryId);
 
-    await Promise.all(tickers.map(async (ticker) => this.syncBackend(ticker, cat.update)));
-
-    await this.publishCategoryChanged(tickers);
+    await this.syncTickersAndPublish(tickers, cat.update);
   }
 
   /** @inheritdoc */
@@ -176,12 +172,22 @@ export class CategoryManager implements ICategoryManager {
 
   /** @inheritdoc */
   async toggleReadyState(ticker: string): Promise<void> {
-    const cat = await this.getTickerCategory(ticker);
-    if (cat.watch?.id === WatchCategoryId.READY) {
-      await this.syncBackend(ticker, { state: TickerState.WATCHED });
+    // Read the persisted record rather than the display category, which
+    // journal precedence can override for a ticker that is READY in storage.
+    const isReady = await this.readReadyState(ticker);
+    if (isReady === undefined) {
+      return;
+    }
+
+    const update = isReady ? { state: TickerState.WATCHED } : { state: TickerState.READY };
+    const updated = await this.syncBackend(ticker, update);
+    if (!updated) {
+      return;
+    }
+
+    if (isReady) {
       Notifier.success(`⏹ Cleared ready ${ticker}`);
     } else {
-      await this.syncBackend(ticker, { state: TickerState.READY });
       Notifier.red(`⏺ Marked ready ${ticker}`);
     }
 
@@ -196,11 +202,16 @@ export class CategoryManager implements ICategoryManager {
 
     const cleared: string[] = [];
     for (const ticker of tickers) {
-      const cat = await this.getTickerCategory(ticker);
-      if (cat.watch?.id === WatchCategoryId.READY) {
-        await this.syncBackend(ticker, { state: TickerState.WATCHED });
-        Notifier.success(`⏹ Cleared ready ${ticker}`);
-        cleared.push(ticker);
+      const isReady = await this.readReadyState(ticker);
+      if (isReady === undefined) {
+        continue;
+      }
+      if (isReady) {
+        const updated = await this.syncBackend(ticker, { state: TickerState.WATCHED });
+        if (updated) {
+          Notifier.success(`⏹ Cleared ready ${ticker}`);
+          cleared.push(ticker);
+        }
       }
     }
 
@@ -243,10 +254,10 @@ export class CategoryManager implements ICategoryManager {
     const backendWatch = tickerRecord ? WatchClassifier.findByTicker(tickerRecord) : undefined;
 
     // Composite tickers short-circuit: skip journal lookup entirely
-    if (backendWatch?.id === WatchCategoryId.COMPOSITE) {
+    if (tickerRecord && backendWatch?.id === WatchCategoryId.COMPOSITE) {
       return {
         watch: backendWatch,
-        flag: FlagClassifier.findByTicker(tickerRecord!),
+        flag: FlagClassifier.findByTicker(tickerRecord),
         tags,
       };
     }
@@ -333,6 +344,35 @@ export class CategoryManager implements ICategoryManager {
   // ── Backend sync ──
 
   /**
+   * Sync every ticker's category update to the backend and publish
+   * TICKER_CATEGORY_CHANGED for the tickers that synced successfully.
+   * @param tickers Ticker symbols to update
+   * @param update Backend update payload applied to each ticker
+   */
+  private async syncTickersAndPublish(tickers: string[], update: TickerUpdateRequest): Promise<void> {
+    const results = await Promise.all(tickers.map(async (ticker) => this.syncBackend(ticker, update)));
+    const updated = tickers.filter((_, index) => results[index]);
+
+    await this.publishCategoryChanged(updated);
+  }
+
+  /**
+   * Read the persisted READY state for a ticker.
+   * Warns and returns undefined when the ticker record cannot be read.
+   * @param ticker Ticker symbol to read
+   * @returns true when READY, false otherwise, or undefined on read failure
+   */
+  private async readReadyState(ticker: string): Promise<boolean | undefined> {
+    const record = await this.tickerManager.getTicker(ticker).catch(() => undefined);
+    if (record === undefined) {
+      Notifier.warn(`Unable to read state for ${ticker}`);
+      return undefined;
+    }
+
+    return record.state === TickerState.READY;
+  }
+
+  /**
    * Persist a category assignment to the backend.
    *
    * Evicts the cache before and after update so the next paint
@@ -341,8 +381,9 @@ export class CategoryManager implements ICategoryManager {
    * is written — this avoids stale side category bugs.
    *
    * On failure the cache is evicted and a warning is shown.
+   * @returns true when the backend update was persisted, false on failure
    */
-  private async syncBackend(ticker: string, update: TickerUpdateRequest): Promise<void> {
+  private async syncBackend(ticker: string, update: TickerUpdateRequest): Promise<boolean> {
     // Evict before update to avoid stale cache during the update window
     this.evictTicker(ticker);
 
@@ -350,9 +391,11 @@ export class CategoryManager implements ICategoryManager {
       await this.tickerManager.updateTicker(ticker, update);
       // Evict after success so next lookup refetches authoritative backend data
       this.evictTicker(ticker);
+      return true;
     } catch {
       this.evictTicker(ticker);
       Notifier.warn(`Failed to update category for ${ticker}`);
+      return false;
     }
   }
 }

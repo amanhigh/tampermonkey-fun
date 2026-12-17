@@ -82,7 +82,7 @@ describe('Notifier', () => {
 
       try {
         Notifier.message('test message', Color.INFO, 1000);
-      } catch (e) {
+      } catch {
         // Expected to fail due to missing full DOM implementation
       }
 
@@ -95,7 +95,7 @@ describe('Notifier', () => {
 
       try {
         Notifier.message('test message', Color.INFO, 1000);
-      } catch (e) {
+      } catch {
         // Expected to fail due to missing full DOM implementation
       }
 
@@ -107,7 +107,7 @@ describe('Notifier', () => {
 
       try {
         Notifier.message('test message', Color.INFO, 1000);
-      } catch (e) {
+      } catch {
         // Expected to fail due to missing full DOM implementation
       }
 

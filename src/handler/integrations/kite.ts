@@ -76,7 +76,6 @@ export class KiteHandler implements IKiteHandler {
    * @param tvManager - Manager for TradingView operations
    * @param uiUtil - Utility for UI operations
    */
-  // eslint-disable-next-line max-params
   constructor(
     private readonly kiteManager: IKiteManager,
     private readonly waitUtil: IWaitUtil,
@@ -112,8 +111,13 @@ export class KiteHandler implements IKiteHandler {
 
   /** @inheritdoc */
   async handleGttCreateRequest(request: GttCreateEvent): Promise<void> {
-    await this.kiteManager.createOrder(request);
-    Notifier.success(`GTT Order Created: ${request.symb}`);
+    try {
+      await this.kiteManager.createOrder(request);
+      Notifier.success(`GTT Order Created: ${request.symb}`);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Unknown error';
+      Notifier.warn(`Failed to create GTT order: ${message}`);
+    }
   }
 
   /** @inheritdoc */
@@ -198,8 +202,12 @@ export class KiteHandler implements IKiteHandler {
     gttResponse.data
       .filter((gtt) => gtt.status === 'active' && gtt.orders?.length > 0)
       .forEach((gtt) => {
-        const symbol = this.kiteManager.kiteToTv(gtt.orders[0].tradingsymbol);
-        const order = new Order(symbol, gtt.orders[0].quantity, gtt.type, gtt.id, gtt.condition.trigger_values);
+        const firstOrder = gtt.orders?.at(0);
+        if (!firstOrder) {
+          return;
+        }
+        const symbol = this.kiteManager.kiteToTv(firstOrder.tradingsymbol);
+        const order = new Order(symbol, firstOrder.quantity, gtt.type, gtt.id, gtt.condition.trigger_values);
         refreshEvent.addOrder(symbol, order);
       });
 
@@ -242,7 +250,7 @@ export class KiteHandler implements IKiteHandler {
    */
   private setupGttTabListener(): void {
     this.waitUtil.waitJEE(this.gttSelector, ($element) => {
-      $element.click(() => void this.reloadGttOrders());
+      $element.on('click', () => void this.reloadGttOrders());
     });
   }
 
@@ -251,10 +259,15 @@ export class KiteHandler implements IKiteHandler {
    * Delay allows UI to update after tab change
    */
   private async reloadGttOrders(): Promise<void> {
-    await new Promise((resolve) => setTimeout(resolve, 1000));
-    await new Promise<GttApiResponse>((resolve) => {
-      this.kiteManager.loadOrders(resolve);
-    }).then(async (response) => this.saveGttMap(response));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 1000);
+    });
+    try {
+      const response = await this.kiteManager.loadOrders();
+      await this.saveGttMap(response);
+    } catch (error) {
+      Notifier.warn(`Failed to refresh GTT orders: ${(error as Error).message}`);
+    }
   }
 
   /**
@@ -319,7 +332,7 @@ export class KiteHandler implements IKiteHandler {
    * @private
    */
   private closeOrderPanel(): void {
-    $(Constants.DOM.ORDER_PANEL.CLOSE).click();
+    $(Constants.DOM.ORDER_PANEL.CLOSE).trigger('click');
   }
 
   /**
@@ -342,7 +355,10 @@ export class KiteHandler implements IKiteHandler {
   private getOrderButtonConfig(order: Order): ButtonConfig {
     const orderTypeShort = order.type.includes('single') ? 'B' : 'SL';
     //Extract Buy Price for Single order and Target for Two Legged
-    const triggerPrice = order.type.includes('single') ? order.prices[0] : order.prices[1];
+    const triggerPrice = order.type.includes('single') ? order.prices.at(0) : order.prices.at(1);
+    if (triggerPrice === undefined) {
+      throw new Error(`Missing trigger price for order ${order.id}`);
+    }
     const lastTradedPrice = this.tvManager.getLastTradedPrice();
     const priceDifferencePercent = Math.abs(triggerPrice - lastTradedPrice) / lastTradedPrice;
     // Color Code far Trigger to yellow (if difference is more than 20%)

@@ -47,6 +47,14 @@ export interface IJournalManager {
   screenshotTicker(ticker: string, type: string, timeframe: TickerTimeframe): Promise<ScreenshotResponse[]>;
 
   /**
+   * Captures a region screenshot of the trade checklist for a ticker.
+   * @param ticker Trading symbol to capture
+   * @param type Screenshot purpose/type used in filenames (e.g. 'set')
+   * @returns Promise resolving with checklist screenshot metadata
+   */
+  captureRegionScreenshot(ticker: string, type: string): Promise<ScreenshotResponse>;
+
+  /**
    * Finds the latest TAKEN/RUNNING journal for a ticker.
    * @param ticker Trading symbol to search for
    * @returns Promise resolving with the running journal or null if none found
@@ -151,10 +159,10 @@ export class JournalManager extends BaseManager implements IJournalManager {
       });
 
       if (response.journals.length > 1) {
-        throw new Error(`Multiple running journals found for ${ticker}. Using the most recent.`);
+        throw new Error(`Multiple running journals found for ${ticker}. Aborting.`);
       }
 
-      return response.journals.length > 0 ? response.journals[0] : null;
+      return response.journals.at(0) ?? null;
     } catch (error) {
       throw new Error(`Failed to find running journal: ${(error as Error).message}`);
     }
@@ -219,7 +227,10 @@ export class JournalManager extends BaseManager implements IJournalManager {
     const screenshotType = type.toLowerCase();
 
     for (let position = 0; position < sequence.length; position++) {
-      const code = sequence[position];
+      const code = sequence.at(position);
+      if (code === undefined) {
+        continue;
+      }
       const order = position + 1;
       const applied = this.timeframeManager.applyTimeframe(code);
       if (!applied) {
@@ -235,11 +246,16 @@ export class JournalManager extends BaseManager implements IJournalManager {
         window: 'TradingView',
         notify: false,
       });
-      screenshot.timeframe = code as JournalTimeframe;
+      screenshot.timeframe = code;
       screenshots.push(screenshot);
     }
 
     return screenshots;
+  }
+
+  /** @inheritdoc */
+  public async captureRegionScreenshot(ticker: string, type: string): Promise<ScreenshotResponse> {
+    return this.osClient.screenshotRegion(ticker, type);
   }
 
   /** @inheritdoc */
@@ -261,6 +277,9 @@ export class JournalManager extends BaseManager implements IJournalManager {
     }
 
     const [tag, ...overrideParts] = reason.split('-');
+    if (!tag) {
+      return undefined;
+    }
     const override = overrideParts.join('-');
     const tagRequest = {
       tag,

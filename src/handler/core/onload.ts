@@ -38,7 +38,7 @@ export class OnLoadHandler implements IOnLoadHandler {
   /** Debounce timer for header title replacement observer */
   private headerRepaintTimer: ReturnType<typeof setTimeout> | null = null;
 
-  // eslint-disable-next-line max-params
+  // eslint-disable-next-line max-params -- Factory-injected collaborators; grouping would hide dependencies
   constructor(
     private readonly waitUtil: IWaitUtil,
     private readonly observeUtil: IObserveUtil,
@@ -132,9 +132,10 @@ export class OnLoadHandler implements IOnLoadHandler {
   }
 
   private setupKeydownEventListener(): void {
-    document.addEventListener('keydown', (event) => {
-      this.hotkeyHandler.handleKeyDown(event);
-    });
+    const handleKeyDown = (event: KeyboardEvent) => this.hotkeyHandler.handleKeyDown(event);
+    const handleDirectKeyDown = (event: KeyboardEvent) => this.hotkeyHandler.handleDirectKeyDown(event);
+    document.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('keydown', handleDirectKeyDown, true);
   }
 
   /**
@@ -252,7 +253,7 @@ export class OnLoadHandler implements IOnLoadHandler {
                 .then(() => {
                   console.log('✅ Screener repainted successfully');
                 })
-                .catch((error) => {
+                .catch((error: unknown) => {
                   console.error('❌ Error repainting screener:', error);
                 });
             }, 50);

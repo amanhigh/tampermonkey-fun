@@ -289,7 +289,7 @@ describe('SmartPrompt', () => {
           { id: 'mode', label: 'Mode', choices: ['Auto', 'Manual'], defaultChoice: 'Manual' },
         ];
 
-        smartPrompt.showModal(['Run'], groups);
+        void smartPrompt.showModal(['Run'], groups);
 
         const radios = findAllRadios();
         const manualRadio = radios.find(
@@ -349,7 +349,7 @@ describe('SmartPrompt', () => {
 
     describe('rendering', () => {
       it('sets up Escape key listener on window', () => {
-        smartPrompt.showModal(['Submit']);
+        void smartPrompt.showModal(['Submit']);
 
         expect(mockWindow.addEventListener).toHaveBeenCalledWith(
           'keydown',
@@ -358,8 +358,8 @@ describe('SmartPrompt', () => {
       });
 
       it('resets modal state between invocations', () => {
-        smartPrompt.showModal(['First']);
-        smartPrompt.showModal(['Second']);
+        void smartPrompt.showModal(['First']);
+        void smartPrompt.showModal(['Second']);
 
         const buttons = findElementsByClass('aman-modal-button');
         const secondOnly = buttons.filter((b) => b.textContent === 'Second');
@@ -387,7 +387,7 @@ describe('SmartPrompt', () => {
           },
         ];
 
-        smartPrompt.showModal(['Go'], groups);
+        void smartPrompt.showModal(['Go'], groups);
 
         const radios = findAllRadios();
         expect(radios.length).toBe(2);
@@ -442,14 +442,14 @@ describe('SmartPrompt', () => {
     });
 
     it('uses custom submit label via textContent', () => {
-      smartPrompt.showTextareaModal('Title', '', 'Confirm');
+      void smartPrompt.showTextareaModal('Title', '', 'Confirm');
 
       const saveBtn = findButtonById('smart-textarea-save');
       expect(saveBtn.textContent).toBe('Confirm');
     });
 
     it('defaults submit label to Save', () => {
-      smartPrompt.showTextareaModal('Title', '');
+      void smartPrompt.showTextareaModal('Title', '');
 
       const saveBtn = findButtonById('smart-textarea-save');
       expect(saveBtn.textContent).toBe('Save');

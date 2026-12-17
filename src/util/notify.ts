@@ -30,7 +30,7 @@ export class Notifier {
       const messageElement = this.createMessageElement(msg, color);
       this.showWithAnimation(messageElement, timeout);
     } catch (error) {
-      throw new Error(`Failed to show notification: ${error}`);
+      throw new Error(`Failed to show notification: ${(error as Error).message}`);
     }
   }
 

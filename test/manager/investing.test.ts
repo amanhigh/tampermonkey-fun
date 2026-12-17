@@ -111,7 +111,7 @@ describe('InvestingManager', () => {
       expect(result).toBeNull();
     });
 
-    it('should return null when href path does not match any quote', async () => {
+    it('should treat href as authoritative when its path does not match any quote', async () => {
       mockInstrumentClient.getInstruments.mockResolvedValue({
         quotes: [
           { id: 8874, url: '/indices/nq-100-futures', description: 'Nasdaq 100 Futures', symbol: 'NQM26', exchange: 'CME' },
@@ -119,7 +119,7 @@ describe('InvestingManager', () => {
       });
 
       const result = await manager.getInstrument(
-        'Nasdaq 100',
+        'Nasdaq 100 Futures',
         'https://in.investing.com/indices/unknown'
       );
 

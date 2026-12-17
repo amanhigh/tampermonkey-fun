@@ -66,6 +66,7 @@ describe('JournalManager', () => {
     // Mock OsClient
     mockOsClient = {
       screenshot: jest.fn(),
+      screenshotRegion: jest.fn(),
     } as unknown as jest.Mocked<IOsClient>;
 
     // Mock TimeFrameManager
@@ -80,6 +81,7 @@ describe('JournalManager', () => {
       apply: jest.fn().mockResolvedValue(true),
       applyTimeframe: jest.fn().mockReturnValue(true),
       getCurrentConfig: jest.fn().mockReturnValue({ code: TickerTimeframe.TMN, label: '3M', rank: 2, toolbar: 5, style: 'T' }),
+      resolveInterval: jest.fn(),
     } as jest.Mocked<ITimeFrameManager>;
 
     journalManager = new JournalManager(mockJournalClient, mockOsClient, mockTimeFrameManager);
@@ -422,6 +424,22 @@ describe('JournalManager', () => {
       expect(screenshots[1].timeframe).toBe('WK');
       expect(screenshots[2].file_name).toContain('_4_dl_set.png');
       expect(screenshots[2].timeframe).toBe('DL');
+    });
+  });
+
+  describe('captureRegionScreenshot', () => {
+    test('delegates to OsClient.screenshotRegion', async () => {
+      const expected: ScreenshotResponse = {
+        file_name: 'x.png',
+        full_path: '/x.png',
+        timeframe: 'DL' as JournalTimeframe,
+      };
+      (mockOsClient.screenshotRegion as jest.Mock).mockResolvedValue(expected);
+
+      const result = await journalManager.captureRegionScreenshot('TCS', 'set');
+
+      expect(mockOsClient.screenshotRegion).toHaveBeenCalledWith('TCS', 'set');
+      expect(result).toBe(expected);
     });
   });
 
