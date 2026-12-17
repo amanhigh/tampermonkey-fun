@@ -197,7 +197,7 @@ export class HotkeyHandler implements IHotkeyHandler {
    * @returns True if should auto-enable
    */
   private shouldAutoEnableSwift(event: KeyboardEvent, currentlyEnabled: boolean): boolean {
-    return !currentlyEnabled && event.keyCode > 48 && event.keyCode < 53;
+    return !currentlyEnabled && /^Digit[1-4]$/.test(event.code);
   }
 
   /**

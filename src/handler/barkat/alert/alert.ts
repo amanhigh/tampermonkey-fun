@@ -81,7 +81,7 @@ export class AlertHandler implements IAlertHandler {
 
   /** @inheritdoc */
   public async createAlertsFromTextBox(input: string): Promise<void> {
-    const prices = String(input).trim().split(' ');
+    const prices = input.trim().split(' ');
     for (const p of prices) {
       const price = parseFloat(p);
       await this.createAlertAndNotify(price);

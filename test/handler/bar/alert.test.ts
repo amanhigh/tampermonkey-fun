@@ -349,7 +349,9 @@ describe('AlertBar', () => {
       contextMenuHandler!(mockEvent);
 
       // Allow async to flush
-      await new Promise((r) => setTimeout(r, 0));
+      await new Promise((r) => {
+        setTimeout(r, 0);
+      });
 
       expect(mockUIUtil.showConfirm).toHaveBeenCalledWith(expect.stringContaining('Delink'));
       expect(mockUIUtil.showConfirm).toHaveBeenCalledWith(expect.stringContaining('INFY'));
@@ -388,7 +390,9 @@ describe('AlertBar', () => {
       } as unknown as JQuery.ContextMenuEvent;
 
       contextMenuHandler!(mockEvent);
-      await new Promise((r) => setTimeout(r, 0));
+      await new Promise((r) => {
+        setTimeout(r, 0);
+      });
 
       expect(mockAlertTickerManager.deleteAlertTicker).toHaveBeenCalledWith('INFY2', 'NSE:INFY');
     });
@@ -425,7 +429,9 @@ describe('AlertBar', () => {
       } as unknown as JQuery.ContextMenuEvent;
 
       contextMenuHandler!(mockEvent);
-      await new Promise((r) => setTimeout(r, 0));
+      await new Promise((r) => {
+        setTimeout(r, 0);
+      });
 
       expect(Notifier.warn).toHaveBeenCalledWith(expect.stringContaining('Failed'));
     });
@@ -595,7 +601,9 @@ describe('AlertBar', () => {
       } as unknown as JQuery.ContextMenuEvent;
 
       contextMenuHandler!(mockEvent);
-      await new Promise((r) => setTimeout(r, 0));
+      await new Promise((r) => {
+        setTimeout(r, 0);
+      });
 
       // deleteAlertTicker must receive the rendered ticker A, not the current ticker B
       expect(mockAlertTickerManager.deleteAlertTicker).toHaveBeenCalledWith('INFY', 'NSE:INFY');

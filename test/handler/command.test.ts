@@ -33,7 +33,7 @@ describe('CommandInputHandler', () => {
   });
 
   const inputEvent = (value: string, keyCode: number): JQuery.TriggeredEvent =>
-    ({ target: { value }, keyCode }) as JQuery.TriggeredEvent;
+    ({ target: { value }, key: keyCode === 13 ? 'Enter' : '' }) as JQuery.TriggeredEvent;
 
   test('routes E=NSE commands only after Enter', async () => {
     await handler.handleInput(inputEvent('E=NSE', 65));

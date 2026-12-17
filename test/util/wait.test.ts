@@ -30,7 +30,7 @@ const mockElement = {
 
 const mockJQueryElement = {
   length: 1,
-  click: jest.fn(),
+  trigger: jest.fn(),
 };
 
 const mockJQuery = jest.fn((selector: string) => {
@@ -65,7 +65,7 @@ describe('WaitUtil', () => {
     // Reset mock states
     mockElement.click.mockClear();
     mockElement.dispatchEvent.mockClear();
-    mockJQueryElement.click.mockClear();
+    mockJQueryElement.trigger.mockClear();
     mockElement.value = '';
   });
 
@@ -233,14 +233,14 @@ describe('WaitUtil', () => {
 
       waitUtil.waitJClick('.existing-element', callback);
 
-      expect(mockJQueryElement.click).toHaveBeenCalled();
+      expect(mockJQueryElement.trigger).toHaveBeenCalledWith('click');
       expect(callback).toHaveBeenCalled();
     });
 
     test('should work without callback', () => {
       waitUtil.waitJClick('.existing-element');
 
-      expect(mockJQueryElement.click).toHaveBeenCalled();
+      expect(mockJQueryElement.trigger).toHaveBeenCalledWith('click');
     });
 
     test('should use custom timeout and count parameters', () => {

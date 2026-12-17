@@ -113,7 +113,7 @@ export class AlertSummaryBar extends BaseBar<readonly Alert[] | null> implements
   // ── Post-paint hook — delegated pill clicks ──
 
   /** @inheritdoc */
-  protected onPaint($root: JQuery, data: readonly Alert[] | null): void {
+  protected override onPaint($root: JQuery, data: readonly Alert[] | null): void {
     this.bindPillClicks($root, data);
   }
 
@@ -155,7 +155,10 @@ export class AlertSummaryBar extends BaseBar<readonly Alert[] | null> implements
       return;
     }
 
-    const alert = data[num];
+    const alert = data.at(num);
+    if (!alert) {
+      return;
+    }
     if (alert.id === '') {
       Notifier.warn('Pending alerts cannot be deleted');
       return;

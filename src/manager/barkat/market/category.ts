@@ -254,10 +254,10 @@ export class CategoryManager implements ICategoryManager {
     const backendWatch = tickerRecord ? WatchClassifier.findByTicker(tickerRecord) : undefined;
 
     // Composite tickers short-circuit: skip journal lookup entirely
-    if (backendWatch?.id === WatchCategoryId.COMPOSITE) {
+    if (tickerRecord && backendWatch?.id === WatchCategoryId.COMPOSITE) {
       return {
         watch: backendWatch,
-        flag: FlagClassifier.findByTicker(tickerRecord!),
+        flag: FlagClassifier.findByTicker(tickerRecord),
         tags,
       };
     }

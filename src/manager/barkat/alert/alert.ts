@@ -90,7 +90,7 @@ export class AlertManager extends BaseManager implements IAlertManager {
   async getAlertsForTicker(ticker: string): Promise<Alert[]> {
     const alerts = await this.listAllPages(
       async (offset, limit) =>
-        await this.priceAlertClient.listPriceAlerts({
+        this.priceAlertClient.listPriceAlerts({
           ticker,
           'sort-by': 'trigger_price',
           'sort-order': 'asc',
@@ -207,7 +207,10 @@ export class AlertManager extends BaseManager implements IAlertManager {
       Notifier.warn('Alert line match is ambiguous or missing; refresh alerts and retry');
       return null;
     }
-    const alert = matches[0];
+    const [alert] = matches;
+    if (!alert) {
+      return null;
+    }
     if (!alert.id) {
       Notifier.warn('Matching alert has no ID; refresh alerts and retry');
       return null;

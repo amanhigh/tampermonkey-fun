@@ -333,7 +333,7 @@ describe('TimeFrameManager', () => {
   describe('apply', () => {
     it('should apply sequence position 0', async () => {
       const mockClick = jest.fn();
-      mockJQuery.mockReturnValue({ length: 1, click: mockClick });
+      mockJQuery.mockReturnValue({ length: 1, trigger: mockClick });
 
       const result = await timeFrameManager.apply(0);
 
@@ -345,7 +345,7 @@ describe('TimeFrameManager', () => {
 
     it('should apply sequence position 1', async () => {
       const mockClick = jest.fn();
-      mockJQuery.mockReturnValue({ length: 1, click: mockClick });
+      mockJQuery.mockReturnValue({ length: 1, trigger: mockClick });
 
       const result = await timeFrameManager.apply(1);
 
@@ -356,7 +356,7 @@ describe('TimeFrameManager', () => {
 
     it('should apply sequence position 2', async () => {
       const mockClick = jest.fn();
-      mockJQuery.mockReturnValue({ length: 1, click: mockClick });
+      mockJQuery.mockReturnValue({ length: 1, trigger: mockClick });
 
       const result = await timeFrameManager.apply(2);
 
@@ -367,7 +367,7 @@ describe('TimeFrameManager', () => {
 
     it('should apply sequence position 3', async () => {
       const mockClick = jest.fn();
-      mockJQuery.mockReturnValue({ length: 1, click: mockClick });
+      mockJQuery.mockReturnValue({ length: 1, trigger: mockClick });
 
       const result = await timeFrameManager.apply(3);
 
@@ -380,7 +380,7 @@ describe('TimeFrameManager', () => {
       mockTickerManager.getTicker.mockResolvedValue(
         createMockTicker({ timeframes: [        TickerTimeframe.YR, TickerTimeframe.SMN, TickerTimeframe.TMN, TickerTimeframe.MN, TickerTimeframe.WK] })
       );
-      mockJQuery.mockReturnValue({ length: 1, click: jest.fn() });
+      mockJQuery.mockReturnValue({ length: 1, trigger: jest.fn() });
 
       const result = await timeFrameManager.apply(0);
 
@@ -393,7 +393,7 @@ describe('TimeFrameManager', () => {
       mockTickerManager.getTicker.mockResolvedValue(
         createMockTicker({ timeframes: [TickerTimeframe.YR, TickerTimeframe.SMN, TickerTimeframe.TMN, TickerTimeframe.MN] })
       );
-      mockJQuery.mockReturnValue({ length: 1, click: jest.fn() });
+      mockJQuery.mockReturnValue({ length: 1, trigger: jest.fn() });
 
       const result = await timeFrameManager.apply(0);
 
@@ -562,7 +562,7 @@ describe('TimeFrameManager', () => {
       [TickerTimeframe.DL, 2],
     ])('should apply %s using toolbar %s', async (code, toolbar) => {
       const mockClick = jest.fn();
-      mockJQuery.mockReturnValue({ length: 1, click: mockClick });
+      mockJQuery.mockReturnValue({ length: 1, trigger: mockClick });
 
       const result = timeFrameManager.applyTimeframe(code);
 
@@ -612,7 +612,7 @@ describe('TimeFrameManager', () => {
   describe('Integration Tests', () => {
     it('should handle complete timeframe application workflow', async () => {
       const mockClick = jest.fn();
-      mockJQuery.mockReturnValue({ length: 1, click: mockClick });
+      mockJQuery.mockReturnValue({ length: 1, trigger: mockClick });
 
       const result = await timeFrameManager.apply(2);
 
@@ -625,7 +625,7 @@ describe('TimeFrameManager', () => {
     it('should handle error scenarios gracefully', async () => {
       // Test backend fallback for apply
       mockTickerManager.getTicker.mockRejectedValue(new Error('Network error'));
-      mockJQuery.mockReturnValue({ length: 1, click: jest.fn() });
+      mockJQuery.mockReturnValue({ length: 1, trigger: jest.fn() });
 
       const result = await timeFrameManager.apply(0);
       expect(result).toBe(true);
@@ -640,7 +640,7 @@ describe('TimeFrameManager', () => {
 
     it('should maintain consistency between apply and get operations', async () => {
       const mockClick = jest.fn();
-      mockJQuery.mockReturnValue({ length: 1, click: mockClick });
+      mockJQuery.mockReturnValue({ length: 1, trigger: mockClick });
 
       await timeFrameManager.apply(2);
 
@@ -681,7 +681,7 @@ describe('TimeFrameManager', () => {
         createMockTicker({ timeframes: [        TickerTimeframe.YR, TickerTimeframe.SMN, TickerTimeframe.TMN, TickerTimeframe.MN, TickerTimeframe.WK] })
       );
       const mockClick = jest.fn();
-      mockJQuery.mockReturnValue({ length: 1, click: mockClick });
+      mockJQuery.mockReturnValue({ length: 1, trigger: mockClick });
 
       // Active includes YR
       const { activeCodes: active } = await timeFrameManager.getTimeFrameInfo('AAPL');

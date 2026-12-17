@@ -98,7 +98,7 @@ export class FilterManager implements IFilterManager {
     } else {
       // Plain left-click starts a fresh category selection and clears narrowing
       this.filterChain = [{ kind: 'symbol', color, additive: false }];
-      this.narrowFlagColor = undefined;
+      delete this.narrowFlagColor;
     }
     this.hasCategorySelection = true;
     this.applyFilters();
@@ -119,7 +119,7 @@ export class FilterManager implements IFilterManager {
   applyGlobalFlagFilter(color: string): void {
     this.filterChain = [{ kind: 'flag', color, additive: false }];
     this.hasCategorySelection = false;
-    this.narrowFlagColor = undefined;
+    delete this.narrowFlagColor;
     this.applyFilters();
   }
 

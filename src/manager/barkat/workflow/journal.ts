@@ -162,7 +162,7 @@ export class JournalManager extends BaseManager implements IJournalManager {
         throw new Error(`Multiple running journals found for ${ticker}. Aborting.`);
       }
 
-      return response.journals.length > 0 ? response.journals[0] : null;
+      return response.journals.at(0) ?? null;
     } catch (error) {
       throw new Error(`Failed to find running journal: ${(error as Error).message}`);
     }
@@ -227,7 +227,10 @@ export class JournalManager extends BaseManager implements IJournalManager {
     const screenshotType = type.toLowerCase();
 
     for (let position = 0; position < sequence.length; position++) {
-      const code = sequence[position];
+      const code = sequence.at(position);
+      if (code === undefined) {
+        continue;
+      }
       const order = position + 1;
       const applied = this.timeframeManager.applyTimeframe(code);
       if (!applied) {
@@ -274,6 +277,9 @@ export class JournalManager extends BaseManager implements IJournalManager {
     }
 
     const [tag, ...overrideParts] = reason.split('-');
+    if (!tag) {
+      return undefined;
+    }
     const override = overrideParts.join('-');
     const tagRequest = {
       tag,

@@ -20,11 +20,13 @@ import { isTimeframeReviewExempt } from '../../../models/barkat/market/ticker';
 // Ordered catalog of all timeframe metadata with pre-built lookup maps.
 // Single source of truth for ranking, toolbar position, style, and display order.
 
+const MONTHLY_TIMEFRAME: Timeframe = { code: TickerTimeframe.MN, label: 'M', rank: 3, toolbar: 4, style: 'VH' };
+
 const TIMEFRAMES: readonly Timeframe[] = [
   { code: TickerTimeframe.YR, label: '12M', rank: 0, toolbar: 7, style: 'H' },
   { code: TickerTimeframe.SMN, label: '6M', rank: 1, toolbar: 6, style: 'I' },
   { code: TickerTimeframe.TMN, label: '3M', rank: 2, toolbar: 5, style: 'T' },
-  { code: TickerTimeframe.MN, label: 'M', rank: 3, toolbar: 4, style: 'VH' },
+  MONTHLY_TIMEFRAME,
   { code: TickerTimeframe.WK, label: 'W', rank: 4, toolbar: 3, style: 'H' },
   { code: TickerTimeframe.DL, label: 'D', rank: 5, toolbar: 2, style: 'I' },
 ];
@@ -193,7 +195,10 @@ export class TimeFrameManager implements ITimeFrameManager {
     if (position < 0 || position >= resolvedSequence.length) {
       return false;
     }
-    const code = resolvedSequence[position];
+    const code = resolvedSequence.at(position);
+    if (!code) {
+      return false;
+    }
     return this.applyTimeframe(code);
   }
 
@@ -221,11 +226,11 @@ export class TimeFrameManager implements ITimeFrameManager {
 
     if ($activeButton.length === 0) {
       Notifier.warn('Timeframe Detection Failed - Using Monthly as Fallback');
-      return TIMEFRAME_BY_CODE.get(TickerTimeframe.MN)!;
+      return MONTHLY_TIMEFRAME;
     }
 
     const index = $(Constants.DOM.HEADER.TIMEFRAME).index($activeButton);
-    return TIMEFRAME_BY_TOOLBAR.get(index) ?? TIMEFRAME_BY_CODE.get(TickerTimeframe.MN)!;
+    return TIMEFRAME_BY_TOOLBAR.get(index) ?? MONTHLY_TIMEFRAME;
   }
 
   // ── Private Helpers ──
@@ -248,7 +253,7 @@ export class TimeFrameManager implements ITimeFrameManager {
     if ($timeframe.length === 0) {
       return false;
     }
-    $timeframe.click();
+    $timeframe.trigger('click');
     return true;
   }
 }

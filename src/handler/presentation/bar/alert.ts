@@ -128,7 +128,7 @@ export class AlertBar extends BaseBar<AlertBarData> implements IAlertBar {
   // ── Context-menu delink ──
 
   /** @inheritdoc */
-  protected onRightClick(event: JQuery.ContextMenuEvent, data: AlertBarData): void | Promise<void> {
+  protected override onRightClick(event: JQuery.ContextMenuEvent, data: AlertBarData): void | Promise<void> {
     const $target = $(event.currentTarget as HTMLElement);
     const symbol = $target.attr(this.bemDataAttr('symbol'));
     const type = $target.attr(this.bemDataAttr('type')) as AlertTickerType | undefined;
@@ -172,7 +172,7 @@ export class AlertBar extends BaseBar<AlertBarData> implements IAlertBar {
   }
 
   /** @inheritdoc */
-  protected renderDetails(data: AlertBarData): string {
+  protected override renderDetails(data: AlertBarData): string {
     return this.buildAlertTickerRows(data);
   }
 

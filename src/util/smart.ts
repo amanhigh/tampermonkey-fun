@@ -236,7 +236,7 @@ export class SmartPrompt implements ISmartPrompt {
       // Primary choice buttons
       primaryChoices.forEach((choice, index) => {
         const button = this.createPrimaryButton(choice, `smart-button-${index}`, resolve);
-        this.modal!.appendChild(button);
+        modal.appendChild(button);
       });
 
       // Choice groups

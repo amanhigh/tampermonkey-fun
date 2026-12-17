@@ -159,8 +159,9 @@ export class JournalHandler implements IJournalHandler {
         status: 'FAIL',
         topTimeframe: timeframe,
       })
-      .catch((error) => {
-        throw new Error(`Failed to record journal entry: ${error}`);
+      .catch((error: unknown) => {
+        const message = error instanceof Error ? error.message : String(error);
+        throw new Error(`Failed to record journal entry: ${message}`);
       });
 
     await this.journalSyncHandler.publishTvJournalRecorded(journal.id);
@@ -221,8 +222,9 @@ export class JournalHandler implements IJournalHandler {
     type: JournalActionType,
     timeframe: TickerTimeframe
   ): Promise<Awaited<ReturnType<IJournalManager['screenshotTicker']>>> {
-    return this.journalManager.screenshotTicker(ticker, type, timeframe).catch((error) => {
-      throw new Error(`Failed to take screenshot journal entry: ${error}`);
+    return this.journalManager.screenshotTicker(ticker, type, timeframe).catch((error: unknown) => {
+      const message = error instanceof Error ? error.message : String(error);
+      throw new Error(`Failed to take screenshot journal entry: ${message}`);
     });
   }
 
@@ -243,8 +245,9 @@ export class JournalHandler implements IJournalHandler {
         topTimeframe: timeframe,
         notes: this.createSetupNotes(note),
       })
-      .catch((error) => {
-        throw new Error(`Failed to record journal entry: ${error}`);
+      .catch((error: unknown) => {
+        const message = error instanceof Error ? error.message : String(error);
+        throw new Error(`Failed to record journal entry: ${message}`);
       });
 
     await this.categoryManager.publishCategoryChanged([ticker]);

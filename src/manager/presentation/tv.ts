@@ -136,9 +136,13 @@ export class TradingViewManager implements ITradingViewManager {
         continue;
       }
       const points = this.getDrawingPoints(chart, entry.drawing, id, 1);
-      const timeframe = this.resolveDrawingTimeframe(id, points, entry.properties.linecolor);
-      const text = typeof entry.properties.text === 'string' ? entry.properties.text : '';
-      lines.push({ id, timeframe, price: points[0].price, text });
+      const timeframe = this.resolveDrawingTimeframe(id, points, entry.properties['linecolor']);
+      const text = typeof entry.properties['text'] === 'string' ? entry.properties['text'] : '';
+      const point = points.at(0);
+      if (!point) {
+        continue;
+      }
+      lines.push({ id, timeframe, price: point.price, text });
     }
     return lines;
   }
@@ -287,7 +291,7 @@ export class TradingViewManager implements ITradingViewManager {
     const y = crosshair.originY();
     const firstValue = series.firstValue();
     if (
-      crosshair.visible !== true ||
+      !crosshair.visible ||
       !crosshair.pane ||
       crosshair.pane !== model.paneForSource(series) ||
       !Number.isFinite(y) ||
@@ -304,7 +308,7 @@ export class TradingViewManager implements ITradingViewManager {
       return null;
     }
     const price = this.getHorizontalLinePriceFromPoints(chart, entry.drawing.getPoints());
-    return price !== null && entry.properties.text === this.formatAlertLineMarker(price) ? price : null;
+    return price !== null && entry.properties['text'] === this.formatAlertLineMarker(price) ? price : null;
   }
 
   private getDrawingIds(chart: TvChart, name: 'horizontal_line' | 'fib_retracement'): string[] | null {
@@ -334,7 +338,7 @@ export class TradingViewManager implements ITradingViewManager {
       return null;
     }
     const properties = drawing.getProperties();
-    if (properties.visible !== true) {
+    if (properties['visible'] !== true) {
       return null;
     }
     return { drawing, properties };
@@ -386,8 +390,12 @@ export class TradingViewManager implements ITradingViewManager {
     }
 
     const points = this.getDrawingPoints(chart, drawing, id, 2);
-    const firstPrice = points[0].price;
-    const secondPrice = points[1].price;
+    const [firstPoint, secondPoint] = points;
+    if (!firstPoint || !secondPoint) {
+      throw new Error(`Drawing ${id} has invalid points`);
+    }
+    const firstPrice = firstPoint.price;
+    const secondPrice = secondPoint.price;
     if (firstPrice === secondPrice) {
       throw new Error(`Zone drawing ${id} has equal prices`);
     }

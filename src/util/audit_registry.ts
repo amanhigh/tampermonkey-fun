@@ -1,4 +1,4 @@
-import { IAuditSection } from '../handler/barkat/audit/audit_section';
+import { IAuditSection } from '../models/barkat/audit/audit';
 
 /**
  * Registry for managing audit sections

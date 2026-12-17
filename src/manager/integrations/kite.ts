@@ -57,7 +57,7 @@ export interface IKiteManager {
  */
 export class KiteManager implements IKiteManager {
   async getGttRefereshEvent(): Promise<GttRefreshEvent> {
-    return await this.kiteRepo.getGttRefereshEvent();
+    return this.kiteRepo.getGttRefereshEvent();
   }
 
   public async createGttDeleteEvent(orderId: string, symbol: string): Promise<void> {
@@ -147,7 +147,7 @@ export class KiteManager implements IKiteManager {
 
   /** @inheritdoc */
   async loadOrders(): Promise<GttApiResponse> {
-    return await new Promise<GttApiResponse>((resolve, reject) => {
+    return new Promise<GttApiResponse>((resolve, reject) => {
       void this.kiteClient.loadGTT(resolve).catch(reject);
     });
   }
@@ -277,7 +277,14 @@ export class KiteManager implements IKiteManager {
    */
   private getCashSegmentTickSize(price: number): number {
     const config = this.CASH_SEGMENT_TICK_CONFIG.find((range) => price < range.priceThreshold);
-    return config?.tickSize ?? this.CASH_SEGMENT_TICK_CONFIG[this.CASH_SEGMENT_TICK_CONFIG.length - 1].tickSize;
+    if (config) {
+      return config.tickSize;
+    }
+    const lastConfig = this.CASH_SEGMENT_TICK_CONFIG.at(-1);
+    if (!lastConfig) {
+      throw new Error('Cash segment tick config is empty');
+    }
+    return lastConfig.tickSize;
   }
 
   /**

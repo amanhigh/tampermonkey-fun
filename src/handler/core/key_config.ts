@@ -262,6 +262,7 @@ export class KeyConfig implements IKeyConfig {
         "'",
         {
           description: 'Undo',
+          // eslint-disable-next-line @typescript-eslint/no-deprecated -- no standard replacement for undo; execCommand is the only way to trigger native undo
           action: () => document.execCommand('undo', false),
         },
       ],

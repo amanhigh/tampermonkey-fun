@@ -376,7 +376,8 @@ export abstract class BaseBar<TData> implements IBaseBar {
    * @returns Updates to apply in place, or `[]` for none.
    */
   protected async loadIndicators(_data: TData): Promise<readonly BarIndicatorUpdate[]> {
-    return await Promise.resolve([]);
+    const updates: readonly BarIndicatorUpdate[] = await Promise.resolve([]);
+    return updates;
   }
 
   // ── Nullable expansion contract ──

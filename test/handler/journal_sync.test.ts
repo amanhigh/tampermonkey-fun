@@ -90,7 +90,9 @@ describe('JournalSyncHandler', () => {
         undefined,
         new JournalOpenEvent(' jrn_abc123 ', 1700000000000).stringify()
       );
-      await new Promise<void>((resolve) => setImmediate(resolve));
+      await new Promise<void>((resolve) => {
+        setImmediate(resolve);
+      });
 
       expect(mockDomManager.openTicker).toHaveBeenCalledWith('NSE:KLAC');
       expect(mockJournalManager.getJournal).toHaveBeenCalledWith('jrn_abc123');
@@ -141,7 +143,9 @@ describe('JournalSyncHandler', () => {
         undefined,
         new JournalOpenEvent('jrn_abc123', 1700000000000).stringify()
       );
-      await new Promise<void>((resolve) => setImmediate(resolve));
+      await new Promise<void>((resolve) => {
+        setImmediate(resolve);
+      });
 
       expect(mockDomManager.openTicker).not.toHaveBeenCalled();
       expect(consoleError).toHaveBeenCalled();

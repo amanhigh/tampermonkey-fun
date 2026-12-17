@@ -54,12 +54,16 @@ export default [
           fixToUnknown: true,
         },
       ],
+      '@typescript-eslint/no-non-null-assertion': 'error',
+      '@typescript-eslint/no-deprecated': 'error',
       '@typescript-eslint/promise-function-async': 'error',
+      '@typescript-eslint/use-unknown-in-catch-callback-variable': 'error',
 
       // Added critical missing rules
       '@typescript-eslint/switch-exhaustiveness-check': 'error',
       'no-eval': 'error',
       'no-async-promise-executor': 'error',
+      'no-promise-executor-return': 'error',
       'no-unsafe-finally': 'error',
       'no-fallthrough': 'error',
       'no-debugger': 'error',
@@ -93,6 +97,9 @@ export default [
       '@typescript-eslint/no-misused-spread': 'error',
       '@typescript-eslint/no-unnecessary-type-parameters': 'error',
       '@typescript-eslint/no-dynamic-delete': 'error',
+      '@typescript-eslint/no-unnecessary-type-conversion': 'error',
+      '@typescript-eslint/no-unnecessary-boolean-literal-compare': 'error',
+      '@typescript-eslint/return-await': 'error',
 
       // Code quality rules
       'max-lines': ['error', { max: 500, skipComments: true, skipBlankLines: true }],
@@ -220,6 +227,10 @@ export default [
         {
           patterns: [
             {
+              group: ['**/handler/**', '**/manager/**', '**/repo/**', '**/client/**'],
+              message: 'Utilities must not import handler, manager, repository, or client layers.',
+            },
+            {
               group: ['**/core/factory'],
               message: 'Do not use Factory directly outside Core; dependencies are injected via constructors.',
             },
@@ -271,6 +282,7 @@ export default [
       '@typescript-eslint/no-unnecessary-condition': 'error',
       eqeqeq: 'error',
       'no-async-promise-executor': 'error',
+      'no-promise-executor-return': 'error',
       'no-fallthrough': 'error',
       'no-dupe-else-if': 'error',
       'no-constant-binary-expression': 'error',

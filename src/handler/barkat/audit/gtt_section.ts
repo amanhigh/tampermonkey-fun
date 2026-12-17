@@ -1,5 +1,4 @@
-import { IAuditSection } from './audit_section';
-import { IAudit, AuditResult } from '../../../models/barkat/audit/audit';
+import { IAuditSection, IAudit, AuditResult } from '../../../models/barkat/audit/audit';
 import { BaseAuditSection } from './audit_section_base';
 import { ITickerHandler } from '../market/ticker';
 import { IKiteManager } from '../../../manager/integrations/kite';
@@ -49,7 +48,7 @@ export class GttAuditSection extends BaseAuditSection implements IAuditSection {
   readonly onRightClick = async (result: AuditResult): Promise<boolean> => {
     try {
       // Extract order IDs from result data
-      const orderIds = result.data?.orderIds as string[] | undefined;
+      const orderIds = result.data?.['orderIds'] as string[] | undefined;
       const tvTicker = result.target;
 
       // Validation
@@ -93,7 +92,7 @@ export class GttAuditSection extends BaseAuditSection implements IAuditSection {
     let totalDeleted = 0;
     const deletePromises: Promise<void>[] = [];
     results.forEach((result) => {
-      const orderIds = result.data?.orderIds as string[] | undefined;
+      const orderIds = result.data?.['orderIds'] as string[] | undefined;
       if (orderIds && orderIds.length > 0) {
         orderIds.forEach((orderId) => {
           deletePromises.push(this.kiteManager.deleteOrder(orderId));

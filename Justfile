@@ -26,7 +26,7 @@ compile dir="":
     @if [ -n "{{dir}}" ]; then \
         {{tsc}} --noEmit "src/{{dir}}/**/*.ts"; \
     else \
-        {{tsc}} --noEmit; \
+        {{tsc}} --noEmit -p tsconfig.strict.json; \
     fi
 
 [group('quality')]

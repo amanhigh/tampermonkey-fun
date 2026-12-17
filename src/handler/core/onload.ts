@@ -253,7 +253,7 @@ export class OnLoadHandler implements IOnLoadHandler {
                 .then(() => {
                   console.log('✅ Screener repainted successfully');
                 })
-                .catch((error) => {
+                .catch((error: unknown) => {
                   console.error('❌ Error repainting screener:', error);
                 });
             }, 50);

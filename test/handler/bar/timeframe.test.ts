@@ -302,7 +302,9 @@ function deferred<T>(): Deferred<T> {
 
 /** Drains the macrotask queue so fire-and-forget async handlers settle. */
 function flushAsync(): Promise<void> {
-  return new Promise<void>((resolve) => setImmediate(resolve));
+  return new Promise<void>((resolve) => {
+    setImmediate(resolve);
+  });
 }
 
 /**

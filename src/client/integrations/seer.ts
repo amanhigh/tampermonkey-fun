@@ -72,15 +72,15 @@ export class SeerClient extends BaseClient implements ISeerClient {
   async hasMediaRecord(detailPath: SeerDetailPath): Promise<boolean> {
     const payload = await this.makeRequest<unknown>(detailPath);
     const detail = toRecord(payload, 'detail response');
-    const rawMedia = detail.mediaInfo;
+    const rawMedia = detail['mediaInfo'];
     if (rawMedia === undefined || rawMedia === null) {
       return false;
     }
     const media = toRecord(rawMedia, 'mediaInfo');
-    if (media.id === undefined || media.id === null) {
+    if (media['id'] === undefined || media['id'] === null) {
       return false;
     }
-    toPositiveInteger(media.id, 'media id');
+    toPositiveInteger(media['id'], 'media id');
     return true;
   }
 
@@ -112,7 +112,7 @@ export class SeerClient extends BaseClient implements ISeerClient {
   /** Decode the fields needed for deletion from a detail response. */
   private decodeDeleteTarget(payload: unknown, detailPath: SeerDetailPath): SeerDeleteTarget {
     const detail = toRecord(payload, 'detail response');
-    const rawMedia = detail.mediaInfo;
+    const rawMedia = detail['mediaInfo'];
     if (rawMedia === undefined || rawMedia === null) {
       throw new Error(`No Seer media record for ${detailPath}`);
     }
@@ -120,20 +120,20 @@ export class SeerClient extends BaseClient implements ISeerClient {
     const media = toRecord(rawMedia, 'mediaInfo');
     const requestIds: number[] = [];
     const requestVariants = new Set<SeerVariant>();
-    const rawRequests = media.requests;
+    const rawRequests = media['requests'];
     if (rawRequests !== undefined && rawRequests !== null) {
       if (!Array.isArray(rawRequests)) {
         throw new Error('Malformed Seer requests');
       }
       for (const entry of rawRequests) {
         const request = toRecord(entry, 'request');
-        requestIds.push(toPositiveInteger(request.id, 'request id'));
-        requestVariants.add(request.is4k === true ? SeerVariant.FOUR_K : SeerVariant.STANDARD);
+        requestIds.push(toPositiveInteger(request['id'], 'request id'));
+        requestVariants.add(request['is4k'] === true ? SeerVariant.FOUR_K : SeerVariant.STANDARD);
       }
     }
 
     return {
-      mediaId: toPositiveInteger(media.id, 'media id'),
+      mediaId: toPositiveInteger(media['id'], 'media id'),
       variants: inferVariants(media, requestVariants),
       requestIds: [...new Set(requestIds)],
     };
@@ -199,17 +199,17 @@ function isRecorded(value: unknown): boolean {
 function inferVariants(media: Record<string, unknown>, requestVariants: ReadonlySet<SeerVariant>): SeerVariant[] {
   const variants: SeerVariant[] = [];
   const hasStandard =
-    isRecorded(media.serviceId) ||
-    isRecorded(media.externalServiceId) ||
-    Boolean(media.serviceUrl) ||
+    isRecorded(media['serviceId']) ||
+    isRecorded(media['externalServiceId']) ||
+    Boolean(media['serviceUrl']) ||
     requestVariants.has(SeerVariant.STANDARD);
   if (hasStandard) {
     variants.push(SeerVariant.STANDARD);
   }
   const hasFourK =
-    isRecorded(media.serviceId4k) ||
-    isRecorded(media.externalServiceId4k) ||
-    Boolean(media.serviceUrl4k) ||
+    isRecorded(media['serviceId4k']) ||
+    isRecorded(media['externalServiceId4k']) ||
+    Boolean(media['serviceUrl4k']) ||
     requestVariants.has(SeerVariant.FOUR_K);
   if (hasFourK) {
     variants.push(SeerVariant.FOUR_K);

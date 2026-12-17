@@ -172,7 +172,9 @@ describe('RecentManager', () => {
       expect(await recentManager.isRecent(ticker, Constants.RECENT_CUTOFF_MS)).toBe(true);
 
       // Flush microtask queue so the catch handler runs (cache.delete + republish)
-      await new Promise<void>((resolve) => setImmediate(resolve));
+      await new Promise<void>((resolve) => {
+        setImmediate(resolve);
+      });
 
       // Cache cleared — isRecent now falls through to fetchMethod which gets 404 → undefined → false
       expect(await recentManager.isRecent(ticker, Constants.RECENT_CUTOFF_MS)).toBe(false);

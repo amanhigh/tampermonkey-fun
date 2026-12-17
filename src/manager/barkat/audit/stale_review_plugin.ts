@@ -29,16 +29,16 @@ export class StaleReviewPlugin extends BackendAuditPlugin {
    * Computes `daysSinceOpen` (number) from the backend's `last_opened_at` RFC3339 string
    * for display in the section handler.
    */
-  protected toAuditResult(finding: AuditFinding): AuditResult {
+  protected override toAuditResult(finding: AuditFinding): AuditResult {
     // Spread backend data fields into a mutable copy
     const data: Record<string, unknown> = { ...(finding.data || {}) };
 
     // Derive daysSinceOpen from last_opened_at for section handler display
-    const lastOpenedAt = finding.data?.last_opened_at;
+    const lastOpenedAt = finding.data?.['last_opened_at'];
     if (lastOpenedAt) {
       const parsed = new Date(lastOpenedAt).getTime();
       if (!isNaN(parsed)) {
-        data.daysSinceOpen = Math.floor((Date.now() - parsed) / (24 * 60 * 60 * 1000));
+        data['daysSinceOpen'] = Math.floor((Date.now() - parsed) / (24 * 60 * 60 * 1000));
       }
     }
 

@@ -91,7 +91,7 @@ export class WatchlistBar extends BaseBar<BucketSummary> implements IWatchlistBa
   }
 
   /** Render the sole expanded detail row for the blacklisted category. */
-  protected renderDetails(data: BucketSummary): string {
+  protected override renderDetails(data: BucketSummary): string {
     const category = ALL_WATCH_CATEGORIES.find((item) => item.id === WatchCategoryId.BLACKLISTED);
     if (!category) {
       return '';
@@ -124,7 +124,7 @@ export class WatchlistBar extends BaseBar<BucketSummary> implements IWatchlistBa
   }
 
   /** Ignore clicks originating from a filter chip; other clicks toggle details. */
-  protected onLeftClick(event: JQuery.ClickEvent): void {
+  protected override onLeftClick(event: JQuery.ClickEvent): void {
     const target = event.target as
       | {
           closest?: (selector: string) => unknown;
@@ -149,7 +149,7 @@ export class WatchlistBar extends BaseBar<BucketSummary> implements IWatchlistBa
    * (narrows active category selection or shows global flag view) with
    * preventDefault/stopPropagation.
    */
-  protected onPaint($root: JQuery, _data: BucketSummary): void {
+  protected override onPaint($root: JQuery, _data: BucketSummary): void {
     const chipSelector = 'span[data-color]';
 
     $root

@@ -1,6 +1,4 @@
-import { AuditResult } from '../../../models/barkat/audit/audit';
-import { IAuditSection } from './audit_section';
-import { IAudit } from '../../../models/barkat/audit/audit';
+import { AuditResult, IAuditSection, IAudit } from '../../../models/barkat/audit/audit';
 import { BaseAuditSection } from './audit_section_base';
 import { ITickerHandler } from '../market/ticker';
 import { IKiteManager } from '../../../manager/integrations/kite';
@@ -51,7 +49,9 @@ export class TradeRiskSection extends BaseAuditSection implements IAuditSection 
     }
     // Find all non-compliant orders for this ticker
     const tickerResults = this.allResults.filter((r) => r.target === tvTicker);
-    const orderIds = tickerResults.map((r) => r.data?.orderId as string | undefined).filter((id): id is string => !!id);
+    const orderIds = tickerResults
+      .map((r) => r.data?.['orderId'] as string | undefined)
+      .filter((id): id is string => !!id);
 
     if (orderIds.length === 0) {
       Notifier.warn('No order ID found for this finding');
@@ -71,7 +71,7 @@ export class TradeRiskSection extends BaseAuditSection implements IAuditSection 
     let totalDeleted = 0;
     const deletePromises: Promise<void>[] = [];
     results.forEach((result) => {
-      const orderId = result.data?.orderId as string | undefined;
+      const orderId = result.data?.['orderId'] as string | undefined;
       if (orderId) {
         deletePromises.push(this.kiteManager.deleteOrder(orderId));
         totalDeleted++;

@@ -63,7 +63,7 @@ export class TimerManager implements IDomainEventConsumer {
   private clickSaveButton(): boolean {
     const $save = $(Constants.DOM.HEADER.SAVE);
     if ($save.length) {
-      $save.click();
+      $save.trigger('click');
       return true;
     }
     return false;

@@ -78,7 +78,12 @@ export class TradeRiskPlugin extends BaseAuditPlugin {
         return;
       }
 
-      const riskResult = this.checkRiskPair(tvTicker, singles[0], twoLegs[0], riskBudgets);
+      const [single] = singles;
+      const [twoLeg] = twoLegs;
+      if (!single || !twoLeg) {
+        return;
+      }
+      const riskResult = this.checkRiskPair(tvTicker, single, twoLeg, riskBudgets);
       if (riskResult) {
         results.push(riskResult);
       }
@@ -115,8 +120,11 @@ export class TradeRiskPlugin extends BaseAuditPlugin {
     ocoOrder: Order,
     riskBudgets: readonly number[]
   ): AuditResult | null {
-    const stop = ocoOrder.prices[0];
-    const entry = buyOrder.prices[0];
+    const stop = ocoOrder.prices.at(0);
+    const entry = buyOrder.prices.at(0);
+    if (entry === undefined || stop === undefined) {
+      return null;
+    }
     const riskPerShare = parseFloat(Math.abs(entry - stop).toFixed(2));
     const risk = parseFloat((riskPerShare * ocoOrder.qty).toFixed(2));
 
