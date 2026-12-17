@@ -580,6 +580,33 @@ describe('TimeFrameManager', () => {
     });
   });
 
+  // ── Resolve Interval ──
+
+  describe('resolveInterval', () => {
+    it.each([
+      ['12M', TickerTimeframe.YR],
+      ['6M', TickerTimeframe.SMN],
+      ['3M', TickerTimeframe.TMN],
+      ['M', TickerTimeframe.MN],
+      ['W', TickerTimeframe.WK],
+      ['D', TickerTimeframe.DL],
+      ['1M', TickerTimeframe.MN],
+      ['1W', TickerTimeframe.WK],
+      ['1D', TickerTimeframe.DL],
+    ])('should resolve interval %s to %s', (interval, expected) => {
+      expect(timeFrameManager.resolveInterval(interval)).toBe(expected);
+    });
+
+    it('should trim surrounding whitespace', () => {
+      expect(timeFrameManager.resolveInterval('  12M  ')).toBe(TickerTimeframe.YR);
+      expect(timeFrameManager.resolveInterval('\t1D ')).toBe(TickerTimeframe.DL);
+    });
+
+    it.each(['', '   ', 'XX', '5M', '1H'])('should return null for unknown or empty interval %j', (interval) => {
+      expect(timeFrameManager.resolveInterval(interval)).toBeNull();
+    });
+  });
+
   // ── Integration Tests ──
 
   describe('Integration Tests', () => {

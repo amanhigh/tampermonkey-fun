@@ -76,6 +76,8 @@ describe('AlertManager', () => {
 
     mockTradingViewManager = {
       getLastTradedPrice: jest.fn(),
+      getZones: jest.fn(),
+      getHorizontalLines: jest.fn(),
       createAlertLineAtCursor: jest.fn(),
       getAlertLineAtCursor: jest.fn(),
       removeAlertLine: jest.fn(),

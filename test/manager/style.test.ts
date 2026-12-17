@@ -113,6 +113,7 @@ describe('StyleManager', () => {
       apply: jest.fn(),
       applyTimeframe: jest.fn(),
       getCurrentConfig: jest.fn(),
+      resolveInterval: jest.fn(),
     };
     styleManager = new StyleManager(mockWaitUtil, mockTimeFrameManager, mockObserveUtil);
   });

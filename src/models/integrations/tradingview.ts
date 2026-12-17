@@ -23,6 +23,7 @@ interface TvViewSeries {
     priceToCoordinate(price: number, firstValue: number): number | null;
   };
   firstValue(): number;
+  bars(): { last(): { value: readonly number[] } | null };
 }
 
 interface TvCrosshair {
@@ -41,6 +42,18 @@ export interface TvCursorContext {
   series: TvViewSeries;
   firstValue: number;
   y: number;
+}
+
+// ********** Drawing contracts **********
+export interface TvDrawingPoint {
+  readonly price: number;
+  readonly interval?: string;
+}
+
+export interface TvDrawing {
+  getPoints(): unknown;
+  getNormalizedPoints?(): unknown;
+  getProperties(): Record<string, unknown>;
 }
 
 // ********** Alert-line snapshots **********

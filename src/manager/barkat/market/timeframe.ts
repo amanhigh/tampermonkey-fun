@@ -31,6 +31,12 @@ const TIMEFRAMES: readonly Timeframe[] = [
 
 const TIMEFRAME_BY_CODE: ReadonlyMap<TickerTimeframe, Timeframe> = new Map(TIMEFRAMES.map((tf) => [tf.code, tf]));
 const TIMEFRAME_BY_TOOLBAR: ReadonlyMap<number, Timeframe> = new Map(TIMEFRAMES.map((tf) => [tf.toolbar, tf]));
+const INTERVAL_BY_LABEL: ReadonlyMap<string, TickerTimeframe> = new Map<string, TickerTimeframe>([
+  ...TIMEFRAMES.map((tf) => [tf.label, tf.code] as const),
+  ['1M', TickerTimeframe.MN],
+  ['1W', TickerTimeframe.WK],
+  ['1D', TickerTimeframe.DL],
+]);
 const SEQUENCE_BY_TIMEFRAME: ReadonlyMap<TickerTimeframe, Sequence> = new Map([
   [TickerTimeframe.YR, YR_SEQUENCE],
   [TickerTimeframe.SMN, SMN_SEQUENCE],
@@ -88,6 +94,12 @@ export interface ITimeFrameManager {
   /** Get currently selected timeframe from the DOM toolbar.
    * @returns Current timeframe metadata */
   getCurrentConfig(): Timeframe;
+
+  /** Resolve a TradingView interval string to a timeframe code.
+   * @param interval - Interval string to resolve (e.g. '12M', '1D')
+   * @returns Matching timeframe code, or null for empty/unrecognized
+   *   intervals. Callers needing a mandatory timeframe must throw on null. */
+  resolveInterval(interval: string): TickerTimeframe | null;
 }
 
 // ── Manager Implementation ──
@@ -192,6 +204,15 @@ export class TimeFrameManager implements ITimeFrameManager {
       return false;
     }
     return this.clickTimeFrameToolbar(config.toolbar);
+  }
+
+  /** @inheritdoc */
+  resolveInterval(interval: string): TickerTimeframe | null {
+    const trimmed = interval.trim();
+    if (!trimmed) {
+      return null;
+    }
+    return INTERVAL_BY_LABEL.get(trimmed) ?? null;
   }
 
   /** @inheritdoc */

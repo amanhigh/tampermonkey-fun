@@ -80,6 +80,7 @@ describe('JournalManager', () => {
       apply: jest.fn().mockResolvedValue(true),
       applyTimeframe: jest.fn().mockReturnValue(true),
       getCurrentConfig: jest.fn().mockReturnValue({ code: TickerTimeframe.TMN, label: '3M', rank: 2, toolbar: 5, style: 'T' }),
+      resolveInterval: jest.fn(),
     } as jest.Mocked<ITimeFrameManager>;
 
     journalManager = new JournalManager(mockJournalClient, mockOsClient, mockTimeFrameManager);

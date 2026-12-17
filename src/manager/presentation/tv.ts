@@ -1,25 +1,42 @@
 import { Constants } from '../../models/shared/constant';
-import type { TvAlertLine, TvChart, TvCursorContext } from '../../models/integrations/tradingview';
+import type { HorizontalLine, Zone } from '../../models/barkat/market/price_action';
+import { TickerTimeframe } from '../../models/barkat/market/timeframe';
+import type {
+  TvAlertLine,
+  TvChart,
+  TvCursorContext,
+  TvDrawing,
+  TvDrawingPoint,
+} from '../../models/integrations/tradingview';
+import type { ITimeFrameManager } from '../barkat/market/timeframe';
 import { Notifier } from '../../util/notify';
 import { IWaitUtil } from '../../util/wait';
 
 const SWIFTKEYS_TITLE_SUFFIX = ' - Barkat';
 const ALERT_LINE_HIT_RADIUS = 4;
-const TV_ERRORS = Object.freeze({
-  LTP_NOT_FOUND: 'LTP element not found',
-  LTP_PARSE_FAILED: 'LTP Parse Failed',
-} as const);
 
 /**
  * Interface for managing TradingView page interactions and DOM operations
  */
 export interface ITradingViewManager {
   /**
-   * Retrieves the last traded price
+   * Retrieves the last traded price from the latest chart bar close
    * @returns The last traded price as a float
-   * @throws Error if the LTP element is missing or cannot be parsed
+   * @throws Error if the latest chart price is missing or invalid
    */
   getLastTradedPrice(): number;
+  /**
+   * Returns visible endpoint-only Fibonacci zones from the chart.
+   * @returns Zones in chart shape order
+   * @throws Error if a supported drawing's timeframe cannot be determined
+   */
+  getZones(): Zone[];
+  /**
+   * Returns visible horizontal lines from the chart.
+   * @returns Horizontal lines in chart shape order
+   * @throws Error if a supported drawing's timeframe cannot be determined
+   */
+  getHorizontalLines(): HorizontalLine[];
   /** Captures the cursor and returns its verified marked line snapshot. */
   createAlertLineAtCursor(): Promise<TvAlertLine | null>;
   /** Finds the unique marked horizontal alert line under the main-chart cursor. */
@@ -61,27 +78,69 @@ export interface ITradingViewManager {
  */
 export class TradingViewManager implements ITradingViewManager {
   private static readonly ALERT_LINE_MARKER = 'BA:';
+  private static readonly TIMEFRAME_BY_COLOR: ReadonlyMap<string, TickerTimeframe> = new Map([
+    ['rgba(0, 255, 255, 1)', TickerTimeframe.SMN],
+    ['rgba(0, 255, 0, 1)', TickerTimeframe.TMN],
+    ['rgba(56, 118, 29, 1)', TickerTimeframe.MN],
+    ['rgba(204, 65, 37, 1)', TickerTimeframe.MN],
+  ]);
   /**
    * @param waitUtil Manager for DOM operations
+   * @param timeFrameManager Manager for resolving chart intervals to timeframes
    */
-  constructor(private readonly waitUtil: IWaitUtil) {}
+  constructor(
+    private readonly waitUtil: IWaitUtil,
+    private readonly timeFrameManager: ITimeFrameManager
+  ) {}
 
   /** @inheritdoc */
   getLastTradedPrice(): number {
-    const ltpElement = $(Constants.DOM.BASIC.LTP);
-    if (ltpElement.length === 0) {
-      throw new Error(TV_ERRORS.LTP_NOT_FOUND);
+    return this.readLastPrice(this.getActiveChart());
+  }
+
+  /** @inheritdoc */
+  getZones(): Zone[] {
+    const chart = this.getActiveChart();
+    const ltp = this.readLastPrice(chart);
+    const ids = this.getDrawingIds(chart, 'fib_retracement');
+    if (!ids) {
+      throw new Error('Unable to read chart drawings');
     }
+    const zones: Zone[] = [];
 
-    const ltpText = ltpElement.text();
-    const cleanedText = ltpText.replace(/,|\s/g, '');
-    const price = parseFloat(cleanedText);
-
-    if (isNaN(price)) {
-      throw new Error(TV_ERRORS.LTP_PARSE_FAILED);
+    for (const id of ids) {
+      const entry = this.getVisibleDrawing(chart, id);
+      if (!entry) {
+        continue;
+      }
+      const zone = this.readZone(chart, id, entry.drawing, entry.properties, ltp);
+      if (zone) {
+        zones.push(zone);
+      }
     }
+    return zones;
+  }
 
-    return price;
+  /** @inheritdoc */
+  getHorizontalLines(): HorizontalLine[] {
+    const chart = this.getActiveChart();
+    const ids = this.getDrawingIds(chart, 'horizontal_line');
+    if (!ids) {
+      throw new Error('Unable to read chart drawings');
+    }
+    const lines: HorizontalLine[] = [];
+
+    for (const id of ids) {
+      const entry = this.getVisibleDrawing(chart, id);
+      if (!entry) {
+        continue;
+      }
+      const points = this.getDrawingPoints(chart, entry.drawing, id, 1);
+      const timeframe = this.resolveDrawingTimeframe(id, points, entry.properties.linecolor);
+      const text = typeof entry.properties.text === 'string' ? entry.properties.text : '';
+      lines.push({ id, timeframe, price: points[0].price, text });
+    }
+    return lines;
   }
 
   /** @inheritdoc */
@@ -124,7 +183,7 @@ export class TradingViewManager implements ITradingViewManager {
       if (!context) {
         return null;
       }
-      const ids = this.getHorizontalLineIds(chart);
+      const ids = this.getDrawingIds(chart, 'horizontal_line');
       if (!ids) {
         return null;
       }
@@ -184,13 +243,10 @@ export class TradingViewManager implements ITradingViewManager {
     return $(`#${Constants.UI.IDS.CHECKBOXES.SWIFT}`).prop('checked');
   }
 
-  /**
-   * Set swift keys state and toggle title suffix
-   * @param enabled true to enable swift keys, false to disable
-   * @returns Promise resolving when state change is complete
-   */
+  /** @inheritdoc */
+  // eslint-disable-next-line @typescript-eslint/require-await -- sync body; async only to satisfy Promise<void> signature
   async setSwiftKeysState(enabled: boolean): Promise<void> {
-    this.updateSwiftKeysCheckbox(enabled);
+    $(`#${Constants.UI.IDS.CHECKBOXES.SWIFT}`).prop('checked', enabled);
 
     const hasTitleSuffix = document.title.endsWith(SWIFTKEYS_TITLE_SUFFIX);
     if (enabled && !hasTitleSuffix) {
@@ -198,8 +254,6 @@ export class TradingViewManager implements ITradingViewManager {
     } else if (!enabled && hasTitleSuffix) {
       document.title = document.title.slice(0, -SWIFTKEYS_TITLE_SUFFIX.length);
     }
-
-    return Promise.resolve();
   }
 
   private getCurrentAlertLineId(line: TvAlertLine): string | null {
@@ -207,7 +261,7 @@ export class TradingViewManager implements ITradingViewManager {
       if (!line.id || !this.isChartIdentityCurrent(line)) {
         return null;
       }
-      const ids = this.getHorizontalLineIds(line.chart);
+      const ids = this.getDrawingIds(line.chart, 'horizontal_line');
       if (!ids || ids.filter((id) => id === line.id).length !== 1) {
         return null;
       }
@@ -245,22 +299,15 @@ export class TradingViewManager implements ITradingViewManager {
   }
 
   private readMarkedAlertLine(chart: TvChart, id: string): number | null {
-    const drawing = chart.getShapeById(id) as {
-      getPoints?: () => unknown;
-      getProperties?: () => Record<string, unknown>;
-    } | null;
-    if (!drawing || typeof drawing.getPoints !== 'function' || typeof drawing.getProperties !== 'function') {
+    const entry = this.getVisibleDrawing(chart, id);
+    if (!entry || typeof entry.drawing.getPoints !== 'function') {
       return null;
     }
-    const properties = drawing.getProperties();
-    if (properties.visible !== true) {
-      return null;
-    }
-    const price = this.getHorizontalLinePriceFromPoints(chart, drawing.getPoints());
-    return price !== null && properties.text === this.formatAlertLineMarker(price) ? price : null;
+    const price = this.getHorizontalLinePriceFromPoints(chart, entry.drawing.getPoints());
+    return price !== null && entry.properties.text === this.formatAlertLineMarker(price) ? price : null;
   }
 
-  private getHorizontalLineIds(chart: TvChart): string[] | null {
+  private getDrawingIds(chart: TvChart, name: 'horizontal_line' | 'fib_retracement'): string[] | null {
     const shapes = chart.getAllShapes();
     if (!Array.isArray(shapes)) {
       return null;
@@ -271,11 +318,26 @@ export class TradingViewManager implements ITradingViewManager {
         continue;
       }
       const descriptor = item as { id?: unknown; name?: unknown };
-      if (descriptor.name === 'horizontal_line' && typeof descriptor.id === 'string') {
+      if (descriptor.name === name && typeof descriptor.id === 'string') {
         ids.push(descriptor.id);
       }
     }
     return ids;
+  }
+
+  private getVisibleDrawing(
+    chart: TvChart,
+    id: string
+  ): { drawing: TvDrawing; properties: Record<string, unknown> } | null {
+    const drawing = chart.getShapeById(id) as TvDrawing | null;
+    if (!drawing || typeof drawing !== 'object' || typeof drawing.getProperties !== 'function') {
+      return null;
+    }
+    const properties = drawing.getProperties();
+    if (properties.visible !== true) {
+      return null;
+    }
+    return { drawing, properties };
   }
 
   private isChartIdentityCurrent(identity: { chart: TvChart; symbol: string }): boolean {
@@ -286,6 +348,15 @@ export class TradingViewManager implements ITradingViewManager {
   }
   private getActiveChart(): TvChart {
     return (unsafeWindow as unknown as { TradingViewApi: { activeChart(): TvChart } }).TradingViewApi.activeChart();
+  }
+  private readLastPrice(chart: TvChart): number {
+    const price = chart.chartModel().mainSeries().bars().last()?.value?.[4];
+
+    if (typeof price !== 'number' || !Number.isFinite(price)) {
+      throw new Error('Latest chart price not found');
+    }
+
+    return price;
   }
   private normalizePrice(chart: TvChart, raw: unknown): number | null {
     if (typeof raw !== 'number' || !Number.isFinite(raw)) {
@@ -301,11 +372,108 @@ export class TradingViewManager implements ITradingViewManager {
     }
     return this.normalizePrice(chart, (points[0] as { price?: unknown }).price);
   }
-  /**
-   * Update checkbox state in DOM
-   * @param enabled true to check, false to uncheck swift keys checkbox
-   */
-  private updateSwiftKeysCheckbox(enabled: boolean): void {
-    $(`#${Constants.UI.IDS.CHECKBOXES.SWIFT}`).prop('checked', enabled);
+
+  private readZone(
+    chart: TvChart,
+    id: string,
+    drawing: TvDrawing,
+    properties: Record<string, unknown>,
+    ltp: number
+  ): Zone | null {
+    const levels = this.readZoneLevels(properties);
+    if (!levels) {
+      return null;
+    }
+
+    const points = this.getDrawingPoints(chart, drawing, id, 2);
+    const firstPrice = points[0].price;
+    const secondPrice = points[1].price;
+    if (firstPrice === secondPrice) {
+      throw new Error(`Zone drawing ${id} has equal prices`);
+    }
+
+    const timeframe = this.resolveDrawingTimeframe(id, points, levels.color);
+    const low = Math.min(firstPrice, secondPrice);
+    const high = Math.max(firstPrice, secondPrice);
+    // Below LTP is demand, above is supply; inside/touching follows anchor order.
+    const demand = high < ltp || (low <= ltp && firstPrice > secondPrice);
+    return {
+      id,
+      timeframe,
+      type: demand ? 'DZ' : 'SZ',
+      proximal: demand ? high : low,
+      distal: demand ? low : high,
+    };
+  }
+
+  private getDrawingPoints(chart: TvChart, drawing: TvDrawing, id: string, expectedCount: 1 | 2): TvDrawingPoint[] {
+    const raw = typeof drawing.getNormalizedPoints === 'function' ? drawing.getNormalizedPoints() : drawing.getPoints();
+    if (!Array.isArray(raw) || raw.length !== expectedCount) {
+      throw new Error(`Drawing ${id} has invalid points`);
+    }
+    const points: TvDrawingPoint[] = [];
+    for (const point of raw) {
+      if (!point || typeof point !== 'object') {
+        throw new Error(`Drawing ${id} has invalid points`);
+      }
+      const normalized = this.normalizePrice(chart, (point as { price?: unknown }).price);
+      if (normalized === null) {
+        throw new Error(`Drawing ${id} has invalid points`);
+      }
+      points.push({ ...(point as TvDrawingPoint), price: normalized });
+    }
+    return points;
+  }
+
+  private resolveDrawingTimeframe(id: string, points: readonly TvDrawingPoint[], color: unknown): TickerTimeframe {
+    let timeframe: TickerTimeframe | null = null;
+    let unresolved = false;
+    for (const { interval } of points) {
+      if (typeof interval !== 'string' || !interval) {
+        continue;
+      }
+      const current = this.timeFrameManager.resolveInterval(interval);
+      if (current === null) {
+        unresolved = true;
+        continue;
+      }
+      if (timeframe !== null && timeframe !== current) {
+        throw new Error(`Conflicting timeframes for drawing ${id}`);
+      }
+      timeframe = current;
+    }
+    if (timeframe !== null && !unresolved) {
+      return timeframe;
+    }
+    const fallback = this.getTimeframeByColor(color);
+    if (!fallback) {
+      throw new Error(`Timeframe could not be determined for drawing ${id}`);
+    }
+    return fallback;
+  }
+
+  private getTimeframeByColor(color: unknown): TickerTimeframe | undefined {
+    return typeof color === 'string' ? TradingViewManager.TIMEFRAME_BY_COLOR.get(color) : undefined;
+  }
+
+  private readZoneLevels(properties: Record<string, unknown>): { color: unknown } | null {
+    let hasZero = false;
+    let hasOne = false;
+    let color: unknown;
+    for (let levelIndex = 1; levelIndex <= 24; levelIndex++) {
+      const level = properties[`level${levelIndex}`];
+      if (!Array.isArray(level) || level[2] !== true) {
+        continue;
+      }
+      if (level[0] === 0 && !hasZero) {
+        hasZero = true;
+        color = level[1];
+      } else if (level[0] === 1 && !hasOne) {
+        hasOne = true;
+      } else {
+        return null;
+      }
+    }
+    return hasZero && hasOne ? { color } : null;
   }
 }

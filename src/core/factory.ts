@@ -277,7 +277,8 @@ export class Factory {
           )
       ),
 
-    tv: (): ITradingViewManager => Factory.getInstance('tvManager', () => new TradingViewManager(Factory.util.wait())),
+    tv: (): ITradingViewManager =>
+      Factory.getInstance('tvManager', () => new TradingViewManager(Factory.util.wait(), Factory.manager.timeFrame())),
 
     alertTicker: (): IAlertTickerManager =>
       Factory.getInstance(
