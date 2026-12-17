@@ -10,11 +10,6 @@ const LEFT_MOUSE_BUTTON = 1;
 /** jQuery `event.which` code for the middle mouse button. */
 const MIDDLE_MOUSE_BUTTON = 2;
 
-/** jQuery `event.which` code for the primary (left) mouse button. */
-const LEFT_MOUSE_BUTTON = 1;
-/** jQuery `event.which` code for the middle mouse button. */
-const MIDDLE_MOUSE_BUTTON = 2;
-
 /**
  * Compact watchlist bar displaying category filter chips.
  *
