@@ -133,7 +133,7 @@ describe('ObserveUtil', () => {
 
       expect(() => {
         observeUtil.attributeObserver(mockTarget, mockCallback);
-      }).toThrow('Failed to create attribute observer: Error: MutationObserver not supported');
+      }).toThrow('Failed to create attribute observer: MutationObserver not supported');
     });
   });
 
@@ -248,7 +248,7 @@ describe('ObserveUtil', () => {
 
       expect(() => {
         observeUtil.nodeObserver(mockTarget, mockCallback);
-      }).toThrow('Failed to create node observer: Error: Observer creation failed');
+      }).toThrow('Failed to create node observer: Observer creation failed');
     });
 
     it('should accept custom options and pass them to observe', () => {

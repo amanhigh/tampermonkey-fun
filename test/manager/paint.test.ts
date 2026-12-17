@@ -355,6 +355,17 @@ describe('PaintManager', () => {
       expect(mockJQuery).toHaveBeenCalledWith(TickerArea.SCREENER.getSymbolSelector(TickerVisibility.ALL));
     });
 
+    it('should preserve area decorations when category loading fails', async () => {
+      const error = new Error('Category lookup failed');
+      mockCategoryManager.getTickerCategory.mockRejectedValue(error);
+
+      await expect(paintManager.paint()).rejects.toBe(error);
+
+      // Full-area reset and header painting must not run before data is loaded
+      expect(mockJQueryElement.css).not.toHaveBeenCalledWith('color', Constants.UI.COLORS.DEFAULT);
+      expect(mockJQuery).not.toHaveBeenCalledWith(Constants.DOM.BASIC.NAME);
+    });
+
     it('should repaint header after full paint', async () => {
       mockDomManager.getTicker.mockReturnValue('HEADER_TICKER');
 

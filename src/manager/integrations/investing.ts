@@ -60,6 +60,7 @@ export class InvestingManager implements IInvestingManager {
           return quote;
         }
       }
+      return null;
     }
 
     // Otherwise match name against description exactly (case-insensitive)

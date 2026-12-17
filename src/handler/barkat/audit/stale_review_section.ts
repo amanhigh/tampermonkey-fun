@@ -1,6 +1,4 @@
-import { AuditResult } from '../../../models/barkat/audit/audit';
-import { IAuditSection } from './audit_section';
-import { IAudit } from '../../../models/barkat/audit/audit';
+import { AuditResult, IAuditSection, IAudit } from '../../../models/barkat/audit/audit';
 import { BaseAuditSection } from './audit_section_base';
 import { ITickerHandler } from '../market/ticker';
 import { Notifier } from '../../../util/notify';
@@ -35,7 +33,7 @@ export class StaleReviewSection extends BaseAuditSection implements IAuditSectio
   };
 
   readonly onRightClick = async (result: AuditResult): Promise<boolean> => {
-    const daysSinceOpen = result.data?.daysSinceOpen as number | undefined;
+    const daysSinceOpen = result.data?.['daysSinceOpen'] as number | undefined;
     const label = daysSinceOpen !== undefined && daysSinceOpen >= 0 ? `${daysSinceOpen} days stale` : 'never opened';
 
     if (!confirm(`Stop tracking ${result.target}? (${label})`)) {

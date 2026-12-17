@@ -156,13 +156,13 @@ export class PriceAlertClient extends KohanClient implements IPriceAlertClient {
     }
 
     const byPairID = PriceAlertClient.groupAlertsByPairID(alerts);
-    const pairIDs = Array.from(byPairID.keys()).sort();
+    const sortedEntries = Array.from(byPairID.entries()).sort(([left], [right]) =>
+      left < right ? -1 : left > right ? 1 : 0
+    );
     const batches: PriceAlertInput[][] = [];
     let current: PriceAlertInput[] = [];
 
-    for (const pairID of pairIDs) {
-      const group = byPairID.get(pairID)!;
-
+    for (const [pairID, group] of sortedEntries) {
       if (group.length > PriceAlertClient.replaceBatchLimit) {
         throw new Error(
           `Pair ${pairID} has ${group.length} alerts, which exceeds the maximum batch size of ${PriceAlertClient.replaceBatchLimit}`

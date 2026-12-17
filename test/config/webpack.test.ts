@@ -18,11 +18,8 @@ type WebpackFactory = (
   argv?: Record<string, unknown>
 ) => WebpackConfig[];
 
-// eslint-disable-next-line @typescript-eslint/no-var-requires
 const createConfigs = require('../../config/webpack.config.cjs') as WebpackFactory;
-// eslint-disable-next-line @typescript-eslint/no-var-requires
 const LiveReloadPlugin = require('webpack-livereload-plugin') as jest.Mock;
-// eslint-disable-next-line @typescript-eslint/no-var-requires
 const { defaults } = require('../../config/metadata.cjs') as {
   defaults: { require: string[] };
 };

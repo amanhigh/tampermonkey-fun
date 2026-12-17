@@ -9,6 +9,7 @@ import { IAlertTickerHandler } from '../../src/handler/barkat/alert/alert_ticker
 import { ApiError, wrapClientError } from '../../src/models/shared/api_error';
 import { AlertClicked, AlertClickAction } from '../../src/models/shared/events';
 import { AlertTicker } from '../../src/models/barkat/alert/alert_ticker';
+import { Alert } from '../../src/models/barkat/alert/alert';
 
 jest.mock('../../src/util/notify', () => ({
   Notifier: {
@@ -35,11 +36,11 @@ describe('AlertHandler', () => {
     jest.clearAllMocks();
 
     mockAlertManager = {
-      getAlerts: jest.fn(),
       getAlertsForTicker: jest.fn(),
       createAlertForCurrentTicker: jest.fn(),
-      deleteAllAlerts: jest.fn(),
-      deleteAlertsByPrice: jest.fn(),
+      createAlertAtCursor: jest.fn(),
+      deleteAlertAtCursor: jest.fn(),
+      deleteAlertsForCurrentTicker: jest.fn(),
       deleteAlert: jest.fn(),
       refreshAlerts: jest.fn(),
       createAlertClickEvent: jest.fn(),
@@ -47,7 +48,6 @@ describe('AlertHandler', () => {
 
     mockTradingViewManager = {
       getLastTradedPrice: jest.fn(),
-      getCursorPrice: jest.fn(),
     } as any;
 
     mockDomManager = {
@@ -277,6 +277,44 @@ describe('AlertHandler', () => {
     });
   });
 
+  describe('cursor alert actions', () => {
+    it('delegates creation and notifies with returned alert name and price', async () => {
+      mockAlertManager.createAlertAtCursor.mockResolvedValue(new Alert('', '', 10, 'INFY'));
+      mockTradingViewManager.getLastTradedPrice.mockReturnValue(100);
+
+      await handler.createAlertAtCursor();
+
+      expect(mockAlertManager.createAlertAtCursor).toHaveBeenCalled();
+      expect(Notifier.red).toHaveBeenCalledWith(expect.stringContaining('INFY'));
+    });
+
+    it('does not notify or warn when manager returns null', async () => {
+      mockAlertManager.createAlertAtCursor.mockResolvedValue(null);
+      await handler.createAlertAtCursor();
+      expect(Notifier.success).not.toHaveBeenCalled();
+      expect(Notifier.red).not.toHaveBeenCalled();
+      expect(Notifier.warn).not.toHaveBeenCalled();
+    });
+
+    it('does not report success when deletion returns null', async () => {
+      mockAlertManager.deleteAlertAtCursor.mockResolvedValue(null);
+
+      await handler.deleteAlertAtCursor();
+
+      expect(mockAlertManager.deleteAlertAtCursor).toHaveBeenCalled();
+      expect(Notifier.red).not.toHaveBeenCalled();
+      expect(Notifier.warn).not.toHaveBeenCalled();
+    });
+
+    it('reports successful cursor deletion', async () => {
+      mockAlertManager.deleteAlertAtCursor.mockResolvedValue(10);
+
+      await handler.deleteAlertAtCursor();
+
+      expect(Notifier.red).toHaveBeenCalledWith('❌ Alert deleted around price: 10');
+    });
+  });
+
   describe('handleAlertButton', () => {
     it('creates alert 20% above current price on normal click (no Ctrl)', async () => {
       mockTradingViewManager.getLastTradedPrice.mockReturnValue(100);
@@ -304,6 +342,39 @@ describe('AlertHandler', () => {
       expect(mockDomManager.getTicker).toHaveBeenCalled();
       expect(mockDomManager.getCurrentExchange).toHaveBeenCalled();
       expect(mockTickerManager.setExchange).toHaveBeenCalledWith('TV:INFY', 'NSE');
+    });
+  });
+
+  describe('handleResetAlerts', () => {
+    it('notifies success when the manager deletes alerts', async () => {
+      mockAlertManager.deleteAlertsForCurrentTicker.mockResolvedValue(true);
+
+      await expect(handler.handleResetAlerts()).resolves.toBeUndefined();
+
+      expect(Notifier.red).toHaveBeenCalledWith('❌ 🚀 All alerts deleted');
+      expect(Notifier.warn).not.toHaveBeenCalled();
+    });
+
+    it('warns when there are no alerts to delete', async () => {
+      mockAlertManager.deleteAlertsForCurrentTicker.mockResolvedValue(false);
+
+      await expect(handler.handleResetAlerts()).resolves.toBeUndefined();
+
+      expect(Notifier.warn).toHaveBeenCalledWith('No alerts found to delete');
+      expect(Notifier.red).not.toHaveBeenCalled();
+    });
+
+    it('warns with the manager error and resolves when deletion reports a partial failure', async () => {
+      mockAlertManager.deleteAlertsForCurrentTicker.mockRejectedValue(
+        new Error('Failed to delete alert 2: boom')
+      );
+
+      await expect(handler.handleResetAlerts()).resolves.toBeUndefined();
+
+      expect(Notifier.warn).toHaveBeenCalledWith(
+        expect.stringContaining('Failed to reset alerts')
+      );
+      expect(Notifier.red).not.toHaveBeenCalled();
     });
   });
 });

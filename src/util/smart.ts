@@ -231,29 +231,30 @@ export class SmartPrompt implements ISmartPrompt {
       this.destroyModal();
       this.modal = this.createModal();
       document.body.appendChild(this.modal);
+      const modal = this.modal;
 
       // Primary choice buttons
       primaryChoices.forEach((choice, index) => {
         const button = this.createPrimaryButton(choice, `smart-button-${index}`, resolve);
-        this.modal!.appendChild(button);
+        modal.appendChild(button);
       });
 
       // Choice groups
       groups.forEach((group) => {
         const groupContainer = this.createGroupContainer(group);
-        this.modal!.appendChild(groupContainer);
+        modal.appendChild(groupContainer);
       });
 
       // Free-text input
       const textBox = this.createTextBox('smart-text', resolve);
-      this.modal!.appendChild(textBox);
+      this.modal.appendChild(textBox);
 
       // Action buttons
       const actionsContainer = document.createElement('div');
       actionsContainer.className = SmartPrompt.CLASSES.MODAL_ACTIONS;
       actionsContainer.appendChild(this.createCancelButton('smart-cancel', resolve));
       actionsContainer.appendChild(this.createNoneButton('smart-none', resolve));
-      this.modal!.appendChild(actionsContainer);
+      this.modal.appendChild(actionsContainer);
 
       this.modal.style.display = 'block';
 
@@ -340,7 +341,8 @@ export class SmartPrompt implements ISmartPrompt {
       return answers;
     }
 
-    const radios = this.modal.querySelectorAll('input[type="radio"]') as NodeListOf<HTMLInputElement>;
+    const modal = this.modal;
+    const radios = modal.querySelectorAll<HTMLInputElement>('input[type="radio"]');
     const groupIds = new Set<string>();
 
     radios.forEach((radio) => {
@@ -350,7 +352,7 @@ export class SmartPrompt implements ISmartPrompt {
     });
 
     groupIds.forEach((groupId) => {
-      const checked = this.modal!.querySelector(`input[name="group-${groupId}"]:checked`) as HTMLInputElement | null;
+      const checked = modal.querySelector<HTMLInputElement>(`input[name="group-${groupId}"]:checked`);
       answers[groupId] = checked ? checked.value : null;
     });
 

@@ -306,8 +306,8 @@ describe('KeyUtil', () => {
       const eventB = new KeyboardEvent('keydown', { key: 'b', repeat: false });
 
       // Test that different keys don't interfere with each other
-      let resultA = keyUtil.isDoubleKey(eventA);
-      let resultB = keyUtil.isDoubleKey(eventB);
+      const resultA = keyUtil.isDoubleKey(eventA);
+      const resultB = keyUtil.isDoubleKey(eventB);
 
       expect(resultA).toBe(false);
       expect(resultB).toBe(false);

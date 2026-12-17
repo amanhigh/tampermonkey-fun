@@ -222,6 +222,18 @@ describe('TradingViewWatchlistManager', () => {
       expect(mockPaintManager.paintTickers).not.toHaveBeenCalled();
     });
 
+    it('should clear READY state for removed tickers on multi-change fallback', async () => {
+      mockDomManager.getTickers.mockReturnValue(new Set(['A', 'B']));
+      await watchlistManager.refresh();
+
+      mockDomManager.getTickers.mockReturnValue(new Set(['C', 'D']));
+
+      await watchlistManager.refreshChangedTickers();
+
+      expect(mockPaintManager.paint).toHaveBeenCalled();
+      expect(mockCategoryManager.clearReadyState).toHaveBeenCalledWith(['A', 'B']);
+    });
+
     it('should not publish when there are no changes', async () => {
       mockDomManager.getTickers.mockReturnValue(new Set(['A', 'B']));
       await watchlistManager.refresh();

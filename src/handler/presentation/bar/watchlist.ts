@@ -5,25 +5,33 @@ import { IPaintManager } from '../../../manager/presentation/paint';
 import { IFilterManager } from '../../../manager/presentation/filter';
 import { DomainEventType } from '../../../models/barkat/domain_event';
 
+/** jQuery `event.which` code for the primary (left) mouse button. */
+const LEFT_MOUSE_BUTTON = 1;
+/** jQuery `event.which` code for the middle mouse button. */
+const MIDDLE_MOUSE_BUTTON = 2;
+
 /**
  * Compact watchlist bar displaying category filter chips.
  *
  * Renders {@link ALL_WATCH_CATEGORIES} as clickable color chips.
- * Left-click applies a color filter, middle-click resets filters,
- * and right-click/contextmenu applies a flag filter.
+ * Left-click applies a symbol filter (category selection), middle-click applies
+ * a direct/global flag filter, and right-click/contextmenu applies a flag filter
+ * (narrowing an active category selection, or showing a global flag view).
  *
  * WatchlistBar subscribes directly to its domain refresh events.
  */
-// eslint-disable-next-line @typescript-eslint/no-empty-object-type
+// eslint-disable-next-line @typescript-eslint/no-empty-object-type -- intentionally empty marker interface; identity only, no members
 export interface IWatchlistBar extends IBaseBar {}
 
 /**
  * Compact watchlist bar displaying category filter chips.
  *
  * Each chip shows the category count, with the category label in metadata. Left-click delegates
- * color filtering to {@link IFilterManager.applyColorFilter}, middle-click
- * delegates reset to {@link IFilterManager.resetFilters}, and contextmenu
- * delegates flag filtering to {@link IFilterManager.applyFlagFilter}.
+ * symbol filtering to {@link IFilterManager.applySymbolFilter} (ctrl adds a color additively),
+ * middle-click delegates a direct/global flag filter to
+ * {@link IFilterManager.applyGlobalFlagFilter}, and contextmenu delegates flag filtering to
+ * {@link IFilterManager.applyFlagFilter} — narrowing the active category selection when one
+ * exists, otherwise showing a global flag view.
  *
  * The compact row is rendered inside BaseBar's disclosure toggle; details contain Blacklisted.
  *
@@ -35,7 +43,7 @@ export class WatchlistBar extends BaseBar<BucketSummary> implements IWatchlistBa
 
   /**
    * @param paintManager Provides bucket summary data via {@link IPaintManager.summarizeBuckets}.
-   * @param filterManager Receives filter and reset operations.
+   * @param filterManager Receives symbol and flag filter operations.
    */
   constructor(
     private readonly paintManager: IPaintManager,
@@ -83,7 +91,7 @@ export class WatchlistBar extends BaseBar<BucketSummary> implements IWatchlistBa
   }
 
   /** Render the sole expanded detail row for the blacklisted category. */
-  protected renderDetails(data: BucketSummary): string {
+  protected override renderDetails(data: BucketSummary): string {
     const category = ALL_WATCH_CATEGORIES.find((item) => item.id === WatchCategoryId.BLACKLISTED);
     if (!category) {
       return '';
@@ -116,7 +124,7 @@ export class WatchlistBar extends BaseBar<BucketSummary> implements IWatchlistBa
   }
 
   /** Ignore clicks originating from a filter chip; other clicks toggle details. */
-  protected onLeftClick(event: JQuery.ClickEvent): void {
+  protected override onLeftClick(event: JQuery.ClickEvent): void {
     const target = event.target as
       | {
           closest?: (selector: string) => unknown;
@@ -135,11 +143,13 @@ export class WatchlistBar extends BaseBar<BucketSummary> implements IWatchlistBa
    * Bind delegated mousedown and contextmenu handlers on the chip selector,
    * then reapply filters so the active filter chain survives summary repaint.
    *
-   * Left mousedown → {@link IFilterManager.applyColorFilter}.
-   * Middle mousedown → {@link IFilterManager.resetFilters}.
-   * Contextmenu → {@link IFilterManager.applyFlagFilter} with preventDefault/stopPropagation.
+   * Left mousedown → {@link IFilterManager.applySymbolFilter} (ctrl adds additively).
+   * Middle mousedown → {@link IFilterManager.applyGlobalFlagFilter} (direct/global flag filter).
+   * Right mousedown is ignored; contextmenu → {@link IFilterManager.applyFlagFilter}
+   * (narrows active category selection or shows global flag view) with
+   * preventDefault/stopPropagation.
    */
-  protected onPaint($root: JQuery, _data: BucketSummary): void {
+  protected override onPaint($root: JQuery, _data: BucketSummary): void {
     const chipSelector = 'span[data-color]';
 
     $root
@@ -152,15 +162,13 @@ export class WatchlistBar extends BaseBar<BucketSummary> implements IWatchlistBa
           return;
         }
 
-        const originalEvent = event.originalEvent;
-        if (!originalEvent) {
+        if (event.which === MIDDLE_MOUSE_BUTTON) {
+          this.filterManager.applyGlobalFlagFilter(color);
           return;
         }
 
-        if (event.which === 2) {
-          this.filterManager.resetFilters();
-        } else {
-          this.filterManager.applyColorFilter(color, originalEvent.shiftKey, originalEvent.ctrlKey);
+        if (event.which === LEFT_MOUSE_BUTTON) {
+          this.filterManager.applySymbolFilter(color, event.originalEvent?.ctrlKey ?? false);
         }
       });
 
@@ -175,12 +183,7 @@ export class WatchlistBar extends BaseBar<BucketSummary> implements IWatchlistBa
           return;
         }
 
-        const originalEvent = event.originalEvent;
-        if (!originalEvent) {
-          return;
-        }
-
-        this.filterManager.applyFlagFilter(color, originalEvent.shiftKey);
+        this.filterManager.applyFlagFilter(color);
       });
 
     this.filterManager.reapplyFilters();

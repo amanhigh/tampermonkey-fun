@@ -1,0 +1,13 @@
+{
+  // Production compile is strict (src only); tests/typed-lint stay lenient
+  // via tsconfig.eslint.json because test doubles are intentionally loosely typed.
+  "extends": "./tsconfig.json",
+  "rootDir": "./src",
+  "include": ["src/**/*"],
+  "compilerOptions": {
+    "noImplicitOverride": true,
+    "exactOptionalPropertyTypes": true,
+    "noPropertyAccessFromIndexSignature": true,
+    "noUncheckedIndexedAccess": true
+  }
+}

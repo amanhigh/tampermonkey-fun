@@ -41,7 +41,9 @@ describe('FlagHandler', () => {
 
       // Resolve and flush microtasks
       resolveRecord();
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await new Promise((resolve) => {
+        setTimeout(resolve, 0);
+      });
 
       expect(mockCategoryManager.recordFlagCategory).toHaveBeenCalledWith(FlagCategoryId.SIDEWAYS, ['CURRENT']);
     });

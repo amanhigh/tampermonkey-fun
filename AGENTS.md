@@ -17,7 +17,7 @@
 
 ### Project Management
 - `just prepare`: One-time NPM setup
-- `just build`: Format, compile and lint (see the README's [Build](README.md#build) section)
+- `just build`: Check format, compile and lint (see the README's [Build](README.md#build) section)
 - `just clean`: Remove dist and node_modules
 - `just reset`: Clean, then prepare and setup again
 

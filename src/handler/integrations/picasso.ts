@@ -129,7 +129,7 @@ export class PicassoHandler implements IPicassoHandler {
     if (this.keyUtil.isDoubleKey(event)) {
       const mapping = this.doubleTapMappings.find((m) => m.key === event.key.toLowerCase());
       if (mapping) {
-        console.info(`Double Key ${event.key}, Clicked ${mapping.selectors}`);
+        console.info(`Double Key ${event.key}, Clicked ${mapping.selectors.join(', ')}`);
         event.preventDefault();
         this.clickButton(mapping.selectors);
       }
@@ -139,7 +139,7 @@ export class PicassoHandler implements IPicassoHandler {
     // Existing single tap logic
     const mapping = this.singleTapMappings.find((m) => m.key === event.key.toLowerCase());
     if (mapping) {
-      console.info(`Key, ${event.key}, Clicked ${mapping.selectors}`);
+      console.info(`Key, ${event.key}, Clicked ${mapping.selectors.join(', ')}`);
       event.preventDefault();
       this.clickButton(mapping.selectors);
     }

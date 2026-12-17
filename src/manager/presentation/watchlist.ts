@@ -121,6 +121,7 @@ export class TradingViewWatchlistManager implements ITradingViewWatchlistManager
     }
 
     // Multiple changes — fall back to full refresh
+    await this.clearRemovedReadyState(diff.removedTickers);
     await this.paintManager.paint();
     this.publishWatchlistChanged(diff.changedTickers);
   }

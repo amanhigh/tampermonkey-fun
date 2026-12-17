@@ -32,8 +32,6 @@ interface InputProcessor {
  * Handles all input-related events and validations
  */
 export class CommandInputHandler implements ICommandInputHandler {
-  private readonly ENTER_KEY_CODE = 13;
-
   constructor(
     private readonly tickerHandler: ITickerHandler,
     private readonly alertHandler: IAlertHandler
@@ -57,10 +55,10 @@ export class CommandInputHandler implements ICommandInputHandler {
         await this.processPriceInput(processor.value);
         break;
       case 'COMMAND':
-        const [action, value] = processor.value.split('=');
+        const [action = '', value = ''] = processor.value.split('=');
         this.processCommandInput(action, value);
         break;
-      default:
+      case 'UNKNOWN':
         this.displayHelpMessage();
     }
   }
@@ -106,12 +104,12 @@ export class CommandInputHandler implements ICommandInputHandler {
   }
 
   private isEnterKey(e: JQuery.KeyDownEvent): boolean {
-    return e.keyCode === this.ENTER_KEY_CODE;
+    return e.key === 'Enter';
   }
 
   /** @inheritdoc */
   public focusCommandInput(): void {
-    $(`#${Constants.UI.IDS.INPUTS.COMMAND}`).focus();
+    $(`#${Constants.UI.IDS.INPUTS.COMMAND}`).trigger('focus');
   }
 
   private formatHelpMessage(): string {

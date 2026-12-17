@@ -43,10 +43,22 @@ describe('KiteManager', () => {
       await expect(kiteManager.createOrder(invalidEvent)).rejects.toThrow('Invalid GTT event parameters');
     });
 
-    it('should handle API failure during order creation', async () => {
+    it('should propagate sell order failure without attempting buy order', async () => {
       mockKiteClient.createGTT.mockRejectedValue(new Error('API Error'));
 
       await expect(kiteManager.createOrder(validEvent)).rejects.toThrow('API Error');
+      expect(mockKiteClient.createGTT).toHaveBeenCalledTimes(1);
+    });
+
+    it('should include partial-creation context when buy order fails after sell order succeeds', async () => {
+      mockKiteClient.createGTT
+        .mockResolvedValueOnce(undefined)
+        .mockRejectedValueOnce(new Error('Buy failed'));
+
+      await expect(kiteManager.createOrder(validEvent)).rejects.toThrow(
+        'Sell GTT created for TEST (Qty: 10, SL/TP: 90/110). Buy not confirmed: Buy failed. Check Kite before retrying.'
+      );
+      expect(mockKiteClient.createGTT).toHaveBeenCalledTimes(2);
     });
 
     it('should build correct buy order request', () => {
@@ -115,7 +127,7 @@ describe('KiteManager', () => {
 
       const managerDeletion = kiteManager.deleteOrder('123');
       let completed = false;
-      managerDeletion.then(() => {
+      void managerDeletion.then(() => {
         completed = true;
       });
 
@@ -133,6 +145,24 @@ describe('KiteManager', () => {
       mockKiteClient.deleteGTT.mockRejectedValue(error);
 
       await expect(kiteManager.deleteOrder('123')).rejects.toBe(error);
+    });
+  });
+
+  describe('loadOrders', () => {
+    it('should resolve with the response passed to the client callback', async () => {
+      const response = { data: [] };
+      mockKiteClient.loadGTT.mockImplementation(async (callback) => {
+        callback(response);
+      });
+
+      await expect(kiteManager.loadOrders()).resolves.toBe(response);
+      expect(mockKiteClient.loadGTT).toHaveBeenCalledTimes(1);
+    });
+
+    it('should propagate client rejection', async () => {
+      mockKiteClient.loadGTT.mockRejectedValue(new Error('Kite down'));
+
+      await expect(kiteManager.loadOrders()).rejects.toThrow('Kite down');
     });
   });
 
@@ -312,7 +342,7 @@ describe('KiteManager', () => {
       jest.spyOn(global, 'Date').mockImplementation(() => fixedDate as any);
 
       const result = manager.generateExpiryDate();
-      expect(result).toBe('2025-8-4 00:00:00'); // Month is 0-based
+      expect(result).toBe('2025-09-04 00:00:00');
 
       jest.restoreAllMocks();
     });
@@ -323,7 +353,7 @@ describe('KiteManager', () => {
       jest.spyOn(global, 'Date').mockImplementation(() => fixedDate as any);
 
       const result = manager.generateExpiryDate();
-      expect(result).toBe('2025-11-31 00:00:00'); // Month is 0-based
+      expect(result).toBe('2025-12-31 00:00:00');
 
       jest.restoreAllMocks();
     });

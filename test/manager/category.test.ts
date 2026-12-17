@@ -8,6 +8,7 @@ import { TickerTag } from '../../src/models/barkat/market/category';
 import { FlagCategoryId } from '../../src/models/barkat/market/flag';
 import { IPublisher } from '../../src/manager/core/event_bus';
 import { DomainEventType } from '../../src/models/barkat/domain_event';
+import { Notifier } from '../../src/util/notify';
 
 // Mock Notifier
 jest.mock('../../src/util/notify', () => ({
@@ -575,6 +576,24 @@ describe('CategoryManager', () => {
       });
     });
 
+    it('should publish only successfully updated tickers when one backend update fails', async () => {
+      mockTickerManager.updateTicker.mockImplementation(async (ticker: string) => {
+        if (ticker === 'FAIL_T') throw new Error('Backend error');
+        return undefined as any;
+      });
+
+      await categoryManager.recordWatchCategory(WatchCategoryId.READY, ['FAIL_T', 'OK_T']);
+
+      // Both tickers attempted — best effort batch
+      expect(mockTickerManager.updateTicker).toHaveBeenCalledWith('FAIL_T', { state: TickerState.READY });
+      expect(mockTickerManager.updateTicker).toHaveBeenCalledWith('OK_T', { state: TickerState.READY });
+      expect(mockPublisher.publish).toHaveBeenCalledTimes(1);
+      expect(mockPublisher.publish).toHaveBeenCalledWith({
+        type: DomainEventType.TICKER_CATEGORY_CHANGED,
+        tickers: ['OK_T'],
+      });
+    });
+
     it('should NOT publish event for unsupported category', async () => {
       await categoryManager.recordWatchCategory(WatchCategoryId.COMPOSITE, ['TEST']);
 
@@ -666,6 +685,9 @@ describe('CategoryManager', () => {
 
       // Record DOWNTREND — cache evicted on failure
       await categoryManager.recordFlagCategory(FlagCategoryId.DOWNTREND, ['TICKER_A']);
+
+      // Failed update must not emit a TICKER_CATEGORY_CHANGED event
+      expect(mockPublisher.publish).not.toHaveBeenCalled();
 
       // Next lookup re-fetches from backend (cache was evicted)
       mockTickerManager.getTicker.mockResolvedValue(
@@ -759,6 +781,49 @@ describe('CategoryManager', () => {
         tickers: ['WATCHED_A'],
       });
     });
+
+    it('should clear a persisted READY ticker even when a RUNNING journal is displayed', async () => {
+      mockJournalManager.listJournals.mockResolvedValue([
+        { id: 'jrn_1', ticker: 'READY_A', status: 'RUNNING' } as any,
+      ]);
+      mockTickerManager.getTicker.mockResolvedValue(
+        makeTicker({ ticker: 'READY_A', state: TickerState.READY })
+      );
+
+      await categoryManager.toggleReadyState('READY_A');
+
+      expect(mockTickerManager.updateTicker).toHaveBeenCalledWith('READY_A', { state: TickerState.WATCHED });
+      expect(mockPublisher.publish).toHaveBeenCalledWith({
+        type: DomainEventType.TICKER_CATEGORY_CHANGED,
+        tickers: ['READY_A'],
+      });
+    });
+
+    it('should not notify success or publish when the backend update fails', async () => {
+      mockJournalManager.listJournals.mockResolvedValue([]);
+      mockTickerManager.getTicker.mockResolvedValue(
+        makeTicker({ ticker: 'READY_A', state: TickerState.READY })
+      );
+      mockTickerManager.updateTicker.mockRejectedValue(new Error('Backend error'));
+
+      await expect(categoryManager.toggleReadyState('READY_A')).resolves.toBeUndefined();
+
+      expect(Notifier.success).not.toHaveBeenCalled();
+      expect(Notifier.red).not.toHaveBeenCalled();
+      expect(mockPublisher.publish).not.toHaveBeenCalled();
+      expect(Notifier.warn).toHaveBeenCalledWith('Failed to update category for READY_A');
+    });
+
+    it('should warn and skip update when the ticker read fails', async () => {
+      mockJournalManager.listJournals.mockResolvedValue([]);
+      mockTickerManager.getTicker.mockRejectedValue(new Error('not found'));
+
+      await expect(categoryManager.toggleReadyState('MISSING_A')).resolves.toBeUndefined();
+
+      expect(Notifier.warn).toHaveBeenCalled();
+      expect(mockTickerManager.updateTicker).not.toHaveBeenCalled();
+      expect(mockPublisher.publish).not.toHaveBeenCalled();
+    });
   });
 
   // ── clearReadyState ──
@@ -806,6 +871,62 @@ describe('CategoryManager', () => {
         type: DomainEventType.TICKER_CATEGORY_CHANGED,
         tickers: ['READY_T'],
       });
+    });
+
+    it('should clear a persisted READY ticker even when a RUNNING journal is displayed', async () => {
+      mockJournalManager.listJournals.mockResolvedValue([
+        { id: 'jrn_1', ticker: 'READY_A', status: 'RUNNING' } as any,
+      ]);
+      mockTickerManager.getTicker.mockResolvedValue(
+        makeTicker({ ticker: 'READY_A', state: TickerState.READY })
+      );
+
+      await categoryManager.clearReadyState(['READY_A']);
+
+      expect(mockTickerManager.updateTicker).toHaveBeenCalledWith('READY_A', { state: TickerState.WATCHED });
+      expect(mockPublisher.publish).toHaveBeenCalledWith({
+        type: DomainEventType.TICKER_CATEGORY_CHANGED,
+        tickers: ['READY_A'],
+      });
+    });
+
+    it('should skip a failed ticker read and continue clearing the rest of the batch', async () => {
+      mockJournalManager.listJournals.mockResolvedValue([]);
+      mockTickerManager.getTicker.mockImplementation(async (ticker: string) => {
+        if (ticker === 'FAIL_T') throw new Error('not found');
+        return makeTicker({ ticker, state: TickerState.READY });
+      });
+
+      await expect(categoryManager.clearReadyState(['FAIL_T', 'READY_T'])).resolves.toBeUndefined();
+
+      expect(mockTickerManager.updateTicker).not.toHaveBeenCalledWith('FAIL_T', expect.anything());
+      expect(mockTickerManager.updateTicker).toHaveBeenCalledWith('READY_T', { state: TickerState.WATCHED });
+      expect(mockPublisher.publish).toHaveBeenCalledWith({
+        type: DomainEventType.TICKER_CATEGORY_CHANGED,
+        tickers: ['READY_T'],
+      });
+    });
+
+    it('should publish and notify only tickers whose backend update succeeded', async () => {
+      mockJournalManager.listJournals.mockResolvedValue([]);
+      mockTickerManager.getTicker.mockImplementation(async (ticker: string) =>
+        makeTicker({ ticker, state: TickerState.READY })
+      );
+      mockTickerManager.updateTicker.mockImplementation(async (ticker: string) => {
+        if (ticker === 'FAIL_T') throw new Error('Backend error');
+        return undefined as any;
+      });
+
+      await expect(categoryManager.clearReadyState(['FAIL_T', 'OK_T'])).resolves.toBeUndefined();
+
+      expect(mockTickerManager.updateTicker).toHaveBeenCalledWith('OK_T', { state: TickerState.WATCHED });
+      expect(mockPublisher.publish).toHaveBeenCalledTimes(1);
+      expect(mockPublisher.publish).toHaveBeenCalledWith({
+        type: DomainEventType.TICKER_CATEGORY_CHANGED,
+        tickers: ['OK_T'],
+      });
+      expect(Notifier.success).toHaveBeenCalledTimes(1);
+      expect(Notifier.success).toHaveBeenCalledWith('⏹ Cleared ready OK_T');
     });
 
     it('should not update or publish for empty ticker array', async () => {

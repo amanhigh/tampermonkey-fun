@@ -1,7 +1,6 @@
-import { AuditResult } from '../models/barkat/audit/audit';
+import { AuditResult, IAuditSection } from '../models/barkat/audit/audit';
 import { Constants } from '../models/shared/constant';
 import { IUIUtil } from '../util/ui';
-import { IAuditSection } from '../handler/barkat/audit/audit_section';
 
 /**
  * Renderer for audit sections - displays audit results with interactive UI
@@ -267,7 +266,7 @@ export class AuditRenderer {
     $button.on('contextmenu', (e) => {
       e.preventDefault();
       void this.section.onRightClick(result).then((returnValue) => {
-        if (returnValue === false) {
+        if (!returnValue) {
           return;
         }
         $button.remove();
@@ -276,11 +275,12 @@ export class AuditRenderer {
     });
 
     // Middle-click: Optional action
-    if (this.section.onMiddleClick) {
+    const onMiddleClick = this.section.onMiddleClick;
+    if (onMiddleClick) {
       $button.on('mousedown', (e) => {
         if (e.which === 2) {
           e.preventDefault();
-          void this.section.onMiddleClick!(result);
+          void onMiddleClick(result);
         }
       });
     }

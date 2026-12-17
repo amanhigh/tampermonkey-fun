@@ -13,7 +13,7 @@ import { DomainEventType } from '../../../models/barkat/domain_event';
  * Only exposes domain event consumer registration; all audit execution
  * is event-driven or triggered internally via toolbar button callbacks.
  */
-// eslint-disable-next-line @typescript-eslint/no-empty-object-type
+// eslint-disable-next-line @typescript-eslint/no-empty-object-type -- intentionally empty marker interface; identity only, no members
 export interface IAuditHandler extends IDomainEventConsumer {}
 
 /**

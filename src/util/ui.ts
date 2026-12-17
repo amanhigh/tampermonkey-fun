@@ -135,7 +135,7 @@ export class UIUtil implements IUIUtil {
     const button = $('<button>').attr({ id }).html(text).addClass(UIUtil.CLASSES.BUTTON);
 
     if (handler) {
-      button.click(handler);
+      button.on('click', handler);
     }
 
     return button;

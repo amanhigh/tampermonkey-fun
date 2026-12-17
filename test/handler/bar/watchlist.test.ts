@@ -16,13 +16,14 @@
  *  - Each chip uses the configured category color, category label in accessible
  *    metadata, and the count; uncategorizedCount is included in DEFAULT_DAILY count
  *  - Status rules: SET_JOURNAL=0 => ERROR; SET_JOURNAL>0, RUNNING=0 => WARN; both>0 => OK
- *  - Chip mousedown/contextmenu preserve current filter actions/modifiers and call stopPropagation
+ *  - Chip mousedown/contextmenu delegate symbol/flag actions, ignore right-button mousedown,
+ *    and call stopPropagation
  *  - Outer toggle/chevron behavior covered without requiring nested buttons
  *
  * Assumptions:
  *  - WatchlistBar extends BaseBar<BucketSummary> (expandable, renderDetails returns string)
  *  - BarId.WATCHLIST will be 'aman-watchlist-bar'
- *  - IFilterManager will expose applyColorFilter, applyFlagFilter, resetFilters
+ *  - IFilterManager will expose applySymbolFilter, applyFlagFilter, applyGlobalFlagFilter, reapplyFilters
  *  - The BEM namespace derives from BarId.WATCHLIST as 'watchlist' (aman-watchlist-bar)
    *  - Non-Blacklisted categories rendered as count-only <span> chips inside toggle button
  *  - Blacklisted rendered only in expanded details
@@ -152,7 +153,7 @@ function invokeToggleHandler(): void {
  */
 function simulateChipClick(
   chipColor: string | undefined,
-  modifiers: { ctrlKey?: boolean; shiftKey?: boolean; button?: number } = {}
+  modifiers: { ctrlKey?: boolean; button?: number } = {}
 ): void {
   const fakeDomEl = { nodeType: 1, tagName: 'SPAN' };
   const mockWrappedEl = createMockElement();
@@ -173,7 +174,6 @@ function simulateChipClick(
     target: fakeDomEl,
     originalEvent: {
       ctrlKey: modifiers.ctrlKey ?? false,
-      shiftKey: modifiers.shiftKey ?? false,
     },
     stopPropagation: jest.fn(),
   };
@@ -184,10 +184,7 @@ function simulateChipMiddleClick(chipColor: string | undefined): void {
   simulateChipClick(chipColor, { button: 2 });
 }
 
-function simulateChipContextMenu(
-  chipColor: string | undefined,
-  shiftKey = false
-): void {
+function simulateChipContextMenu(chipColor: string | undefined): void {
   const fakeDomEl = { nodeType: 1, tagName: 'SPAN' };
   const mockWrappedEl = createMockElement();
   mockWrappedEl.data.mockReturnValue(chipColor);
@@ -206,7 +203,7 @@ function simulateChipContextMenu(
     preventDefault: jest.fn(),
     stopPropagation: jest.fn(),
     target: fakeDomEl,
-    originalEvent: { shiftKey },
+    originalEvent: {},
   };
   contextMenuHandler!(event);
 }
@@ -224,9 +221,9 @@ function createMockPaintManager(): jest.Mocked<IPaintManager> {
 
 function createMockFilterManager(): jest.Mocked<IFilterManager> {
   return {
-    applyColorFilter: jest.fn(),
+    applySymbolFilter: jest.fn(),
     applyFlagFilter: jest.fn(),
-    resetFilters: jest.fn(),
+    applyGlobalFlagFilter: jest.fn(),
     reapplyFilters: jest.fn(),
   };
 }
@@ -598,7 +595,7 @@ describe('WatchlistBar', () => {
   // ── Delegated click handling ──
 
   describe('chip click handling', () => {
-    it('should delegate left-click to applyColorFilter on IFilterManager', async () => {
+    it('should delegate left-click to applySymbolFilter on IFilterManager', async () => {
       const bar = new WatchlistBar(mockPaintManager, mockFilterManager);
       mockPaintManager.summarizeBuckets.mockResolvedValue(
         createBucketSummary({ uncategorizedCount: 0 })
@@ -608,11 +605,7 @@ describe('WatchlistBar', () => {
 
       simulateChipClick('orange');
 
-      expect(mockFilterManager.applyColorFilter).toHaveBeenCalledWith(
-        'orange',
-        false,
-        false
-      );
+      expect(mockFilterManager.applySymbolFilter).toHaveBeenCalledWith('orange', false);
     });
 
     it('should preserve ctrl modifier on left-click', async () => {
@@ -625,31 +618,10 @@ describe('WatchlistBar', () => {
 
       simulateChipClick('orange', { ctrlKey: true });
 
-      expect(mockFilterManager.applyColorFilter).toHaveBeenCalledWith(
-        'orange',
-        false,
-        true
-      );
+      expect(mockFilterManager.applySymbolFilter).toHaveBeenCalledWith('orange', true);
     });
 
-    it('should preserve shift modifier on left-click', async () => {
-      const bar = new WatchlistBar(mockPaintManager, mockFilterManager);
-      mockPaintManager.summarizeBuckets.mockResolvedValue(
-        createBucketSummary({ uncategorizedCount: 0 })
-      );
-
-      await bar.refresh();
-
-      simulateChipClick('orange', { shiftKey: true });
-
-      expect(mockFilterManager.applyColorFilter).toHaveBeenCalledWith(
-        'orange',
-        true,
-        false
-      );
-    });
-
-    it('should delegate middle-click to resetFilters on IFilterManager', async () => {
+    it('should delegate middle-click to applyGlobalFlagFilter on IFilterManager', async () => {
       const bar = new WatchlistBar(mockPaintManager, mockFilterManager);
       mockPaintManager.summarizeBuckets.mockResolvedValue(
         createBucketSummary({ uncategorizedCount: 0 })
@@ -659,7 +631,21 @@ describe('WatchlistBar', () => {
 
       simulateChipMiddleClick('orange');
 
-      expect(mockFilterManager.resetFilters).toHaveBeenCalled();
+      expect(mockFilterManager.applyGlobalFlagFilter).toHaveBeenCalledWith('orange');
+    });
+
+    it('should ignore right-button mousedown so contextmenu handles flags', async () => {
+      const bar = new WatchlistBar(mockPaintManager, mockFilterManager);
+      mockPaintManager.summarizeBuckets.mockResolvedValue(
+        createBucketSummary({ uncategorizedCount: 0 })
+      );
+
+      await bar.refresh();
+
+      simulateChipClick('orange', { button: 3 });
+
+      expect(mockFilterManager.applySymbolFilter).not.toHaveBeenCalled();
+      expect(mockFilterManager.applyGlobalFlagFilter).not.toHaveBeenCalled();
     });
 
     it('should call stopPropagation on chip mousedown', async () => {
@@ -684,7 +670,7 @@ describe('WatchlistBar', () => {
       const mouseEvent = {
         which: 1,
         target: fakeDomEl,
-        originalEvent: { ctrlKey: false, shiftKey: false },
+        originalEvent: { ctrlKey: false },
         stopPropagation: jest.fn(),
       };
       mouseDownHandler(mouseEvent);
@@ -706,20 +692,7 @@ describe('WatchlistBar', () => {
 
       simulateChipContextMenu('orange');
 
-      expect(mockFilterManager.applyFlagFilter).toHaveBeenCalledWith('orange', false);
-    });
-
-    it('should preserve shift modifier on right-click flag filter', async () => {
-      const bar = new WatchlistBar(mockPaintManager, mockFilterManager);
-      mockPaintManager.summarizeBuckets.mockResolvedValue(
-        createBucketSummary({ uncategorizedCount: 0 })
-      );
-
-      await bar.refresh();
-
-      simulateChipContextMenu('orange', true);
-
-      expect(mockFilterManager.applyFlagFilter).toHaveBeenCalledWith('orange', true);
+      expect(mockFilterManager.applyFlagFilter).toHaveBeenCalledWith('orange');
     });
 
     it('should call stopPropagation on contextmenu', async () => {
@@ -745,7 +718,7 @@ describe('WatchlistBar', () => {
         preventDefault: jest.fn(),
         stopPropagation: jest.fn(),
         target: fakeDomEl,
-        originalEvent: { shiftKey: false },
+        originalEvent: {},
       };
       contextMenuHandler(event);
 

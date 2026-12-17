@@ -52,17 +52,20 @@ export class TimerManager implements IDomainEventConsumer {
    * Saves the workspace and notifies the user
    */
   private autoSave(): void {
-    this.clickSaveButton();
-    Notifier.success('Workspace saved');
+    if (this.clickSaveButton()) {
+      Notifier.success('Workspace saved');
+    }
   }
 
   /**
    * Clicks the TradingView save button when it is present
    */
-  private clickSaveButton(): void {
+  private clickSaveButton(): boolean {
     const $save = $(Constants.DOM.HEADER.SAVE);
     if ($save.length) {
-      $save.click();
+      $save.trigger('click');
+      return true;
     }
+    return false;
   }
 }

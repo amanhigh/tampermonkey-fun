@@ -26,13 +26,13 @@ Tampermonkey installs that wrapper for hot reloading, while `dist/debug/barkat.j
 
 ## Build
 Recipes are split by responsibility, not by app:
--   **Quality gates**: `just format`, `just compile`, `just lint` and `just test` each do one job. `just build` stays the combination `format` + `compile` + `lint` and does not run tests.
+-   **Quality gates**: `just format`, `just compile`, `just lint` and `just test` each do one job. `just build` stays the combination format check + `compile` + `lint` and does not run tests.
 -   **Bundling**: `just bundle` runs webpack once, without watching or serving. It defaults to every production userscript with `just bundle all`, builds a single project with `just bundle imdb`, and produces a one-shot development build with `just bundle experiment development`. `experiment` is an ordinary production project like the others — development is a per-project build mode, not a separate scratch entry point. `just build` has no dependency on bundling.
 
 All userscripts come from one webpack factory ([`config/webpack.config.cjs`](config/webpack.config.cjs)) with shared metadata ([`config/metadata.cjs`](config/metadata.cjs)) and an empty header-only entry ([`config/empty.cjs`](config/empty.cjs)). Because the same factory emits every artifact, delivery is not a separate build mode — [Local Installation](#local-installation) only builds and serves that output.
 
 CI (`.github/workflows/ci.yml`) runs the same recipes in sequence:
--   **Build and lint**: `just build` — the format, compile and lint combination from the quality-gates list above — so CI applies the same gates as local development.
+-   **Build and lint**: `just build` — the format check, compile and lint combination from the quality-gates list above — so CI applies the same gates as local development.
 -   **Bundling**: `just bundle` for every production userscript plus the `barkat` one-shot development build.
 -   **Tests**: the test suite runs after bundling and uploads coverage.
 

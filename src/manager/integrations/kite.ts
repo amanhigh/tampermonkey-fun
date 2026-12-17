@@ -27,10 +27,11 @@ export interface IKiteManager {
   deleteOrder(gttId: string): Promise<void>;
 
   /**
-   * Loads GTT orders and processes them with the provided callback
-   * @param callback Callback to process loaded GTT data
+   * Loads GTT orders
+   * @returns Loaded GTT orders response
+   * @throws Error when fetching GTT orders fails
    */
-  loadOrders(callback: (data: GttApiResponse) => void): void;
+  loadOrders(): Promise<GttApiResponse>;
 
   createGttOrderEvent(event: GttCreateEvent): Promise<void>;
   createGttRefreshEvent(event: GttRefreshEvent): Promise<void>;
@@ -56,7 +57,7 @@ export interface IKiteManager {
  */
 export class KiteManager implements IKiteManager {
   async getGttRefereshEvent(): Promise<GttRefreshEvent> {
-    return await this.kiteRepo.getGttRefereshEvent();
+    return this.kiteRepo.getGttRefereshEvent();
   }
 
   public async createGttDeleteEvent(orderId: string, symbol: string): Promise<void> {
@@ -127,7 +128,16 @@ export class KiteManager implements IKiteManager {
 
     await this.kiteClient.createGTT(ocoRequest);
     // Create Sell Orders before Buy
-    await this.kiteClient.createGTT(buyRequest);
+    try {
+      await this.kiteClient.createGTT(buyRequest);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Unknown error';
+      throw new Error(
+        `Sell GTT created for ${evt.symb} (Qty: ${evt.qty}, ` +
+          `SL/TP: ${ocoRequest.condition.trigger_values.join('/')}). ` +
+          `Buy not confirmed: ${message}. Check Kite before retrying.`
+      );
+    }
   }
 
   /** @inheritdoc */
@@ -136,8 +146,10 @@ export class KiteManager implements IKiteManager {
   }
 
   /** @inheritdoc */
-  loadOrders(callback: (data: GttApiResponse) => void): void {
-    void this.kiteClient.loadGTT(callback);
+  async loadOrders(): Promise<GttApiResponse> {
+    return new Promise<GttApiResponse>((resolve, reject) => {
+      void this.kiteClient.loadGTT(resolve).catch(reject);
+    });
   }
 
   async createGttOrderEvent(event: GttCreateEvent): Promise<void> {
@@ -265,7 +277,14 @@ export class KiteManager implements IKiteManager {
    */
   private getCashSegmentTickSize(price: number): number {
     const config = this.CASH_SEGMENT_TICK_CONFIG.find((range) => price < range.priceThreshold);
-    return config?.tickSize ?? this.CASH_SEGMENT_TICK_CONFIG[this.CASH_SEGMENT_TICK_CONFIG.length - 1].tickSize;
+    if (config) {
+      return config.tickSize;
+    }
+    const lastConfig = this.CASH_SEGMENT_TICK_CONFIG.at(-1);
+    if (!lastConfig) {
+      throw new Error('Cash segment tick config is empty');
+    }
+    return lastConfig.tickSize;
   }
 
   /**
@@ -298,8 +317,8 @@ export class KiteManager implements IKiteManager {
   private generateExpiryDate(): string {
     const date = new Date();
     const year = date.getFullYear() + 1;
-    const month = date.getMonth();
-    const day = date.getDate();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
     return `${year}-${month}-${day} 00:00:00`;
   }
 

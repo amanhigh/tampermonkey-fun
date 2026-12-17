@@ -58,7 +58,9 @@ describe('EventBus', () => {
     it('should await async handlers', async () => {
       let resolved = false;
       eventBus.subscribe(DomainEventType.TICKER_CHANGED, async () => {
-        await new Promise((resolve) => setTimeout(resolve, 0));
+        await new Promise((resolve) => {
+          setTimeout(resolve, 0);
+        });
         resolved = true;
       });
 

@@ -122,7 +122,7 @@ export class AlertFeedHandler implements IAlertFeedHandler {
   }
 
   private setupAlertClickHandler(): void {
-    $(Constants.DOM.ALERT_FEED.ALERT_TITLE).click((e) => {
+    $(Constants.DOM.ALERT_FEED.ALERT_TITLE).on('click', (e) => {
       void this.handleAlertClick(e);
     });
   }
@@ -130,7 +130,7 @@ export class AlertFeedHandler implements IAlertFeedHandler {
   private async handleAlertClick(event: JQuery.ClickEvent): Promise<void> {
     event.preventDefault();
 
-    const $element = $(event.currentTarget);
+    const $element = $(event.currentTarget as HTMLElement);
     const { name, ticker, href } = this.extractAlertInfo($element);
 
     const action = event.ctrlKey ? AlertClickAction.MAP : AlertClickAction.OPEN;
@@ -266,13 +266,13 @@ export class AlertFeedHandler implements IAlertFeedHandler {
     // 1. Exact symbol match
     const bySymbol = alertTickers.filter((at) => this.normalizeAlertText(at.symbol) === extractedNorm);
     if (bySymbol.length === 1) {
-      return bySymbol[0];
+      return bySymbol.at(0) ?? null;
     }
 
     // 2. Exact normalized name match
     const byName = alertTickers.filter((at) => this.normalizeAlertText(at.name) === feedNorm);
     if (byName.length === 1) {
-      return byName[0];
+      return byName.at(0) ?? null;
     }
 
     // 3. Unique normalized prefix match
@@ -281,7 +281,7 @@ export class AlertFeedHandler implements IAlertFeedHandler {
       return nameNorm.startsWith(feedNorm) || feedNorm.startsWith(nameNorm);
     });
     if (byPrefix.length === 1) {
-      return byPrefix[0];
+      return byPrefix.at(0) ?? null;
     }
 
     // 4. Unique normalized contains match (only if exactly one candidate)
@@ -290,7 +290,7 @@ export class AlertFeedHandler implements IAlertFeedHandler {
       return nameNorm.includes(feedNorm) || feedNorm.includes(nameNorm);
     });
     if (byContains.length === 1) {
-      return byContains[0];
+      return byContains.at(0) ?? null;
     }
 
     return null;
@@ -331,7 +331,10 @@ export class AlertFeedHandler implements IAlertFeedHandler {
     );
 
     elements.forEach(({ $el, ticker }, i) => {
-      const feedInfo = feedInfos[i];
+      const feedInfo = feedInfos.at(i);
+      if (!feedInfo) {
+        return;
+      }
       if (feedInfo.state === DisplayState.UNMAPPED) {
         Notifier.warn(`Unmapped: ${ticker}`);
       }
@@ -372,6 +375,6 @@ export class AlertFeedHandler implements IAlertFeedHandler {
 
   private extractTicker(alertName: string): string {
     const match = alertName.match(/\(([^)]+)\)/);
-    return match ? match[1] : alertName;
+    return match?.at(1) ?? alertName;
   }
 }

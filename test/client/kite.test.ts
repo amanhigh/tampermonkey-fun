@@ -702,41 +702,46 @@ describe('KiteClient', () => {
 
   describe('edge cases and localStorage scenarios', () => {
     describe('localStorage edge cases', () => {
-      it('should handle localStorage with null JSON', () => {
+      it('should throw when stored token JSON is null', () => {
         mockLocalStorage.getItem.mockReturnValue('null');
 
-        const token = (kiteClient as any).getAuthToken();
-        expect(token).toBeNull();
+        expect(() => {
+          (kiteClient as any).getAuthToken();
+        }).toThrow('Invalid auth token in localStorage');
       });
 
-      it('should handle localStorage with boolean JSON', () => {
+      it('should throw when stored token JSON is a boolean', () => {
         mockLocalStorage.getItem.mockReturnValue('true');
 
-        const token = (kiteClient as any).getAuthToken();
-        expect(token).toBe(true);
+        expect(() => {
+          (kiteClient as any).getAuthToken();
+        }).toThrow('Invalid auth token in localStorage');
       });
 
-      it('should handle localStorage with number JSON', () => {
+      it('should throw when stored token JSON is a number', () => {
         mockLocalStorage.getItem.mockReturnValue('12345');
 
-        const token = (kiteClient as any).getAuthToken();
-        expect(token).toBe(12345);
+        expect(() => {
+          (kiteClient as any).getAuthToken();
+        }).toThrow('Invalid auth token in localStorage');
       });
 
-      it('should handle localStorage with array JSON', () => {
+      it('should throw when stored token JSON is an array', () => {
         const arrayToken = ['token', 'parts'];
         mockLocalStorage.getItem.mockReturnValue(JSON.stringify(arrayToken));
 
-        const token = (kiteClient as any).getAuthToken();
-        expect(token).toEqual(arrayToken);
+        expect(() => {
+          (kiteClient as any).getAuthToken();
+        }).toThrow('Invalid auth token in localStorage');
       });
 
-      it('should handle localStorage with object JSON', () => {
+      it('should throw when stored token JSON is an object', () => {
         const objectToken = { token: 'value', expires: '2025-12-31' };
         mockLocalStorage.getItem.mockReturnValue(JSON.stringify(objectToken));
 
-        const token = (kiteClient as any).getAuthToken();
-        expect(token).toEqual(objectToken);
+        expect(() => {
+          (kiteClient as any).getAuthToken();
+        }).toThrow('Invalid auth token in localStorage');
       });
 
       it('should handle localStorage corruption during operations', async () => {
