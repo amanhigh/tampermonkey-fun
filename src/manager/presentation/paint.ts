@@ -35,11 +35,18 @@ export interface IPaintManager {
   paintHeader(): Promise<void>;
 
   /**
-   * Classifies all tickers in the WATCHLIST and returns bucket counts
+   * Classifies tickers in the WATCHLIST and returns bucket counts
    * WITHOUT resetting or painting DOM. Use when summary labels need
    * refreshing after targeted ticker repaints.
+   * @param changedTickers When omitted, every watchlist ticker is
+   * re-resolved (full recompute). When provided, only those tickers are
+   * re-resolved and bucket counts are adjusted from the last full
+   * snapshot, provided a snapshot exists, watchlist membership is
+   * unchanged, and every changed ticker is still in the watchlist;
+   * otherwise falls back to a full recompute. A missing category for
+   * any resolved ticker throws.
    */
-  summarizeBuckets(): Promise<BucketSummary>;
+  summarizeBuckets(changedTickers?: readonly string[]): Promise<BucketSummary>;
 }
 
 /**
@@ -56,10 +63,25 @@ interface AreaPaintContext {
 }
 
 /**
+ * Snapshot of the last full bucket computation, adjusted incrementally
+ * by later targeted summaries. `categories` maps each watchlist ticker
+ * to its watch category id (`undefined` = uncategorized).
+ * @internal
+ */
+interface BucketSnapshot {
+  readonly categories: Map<string, WatchCategoryId | undefined>;
+  readonly buckets: Map<WatchCategoryId, number>;
+  uncategorizedCount: number;
+}
+
+/**
  * Manages painting operations for TradingView elements.
  * Orchestrates ticker symbol + flag painting and watchlist tag badges per area.
  */
 export class PaintManager implements IPaintManager {
+  private bucketSnapshot: BucketSnapshot | undefined;
+  private summarizeChain: Promise<void> = Promise.resolve();
+
   constructor(
     private readonly domManager: IDomManager,
     private readonly categoryManager: ICategoryManager,
@@ -95,22 +117,14 @@ export class PaintManager implements IPaintManager {
   }
 
   /** @inheritdoc */
-  async summarizeBuckets(): Promise<BucketSummary> {
-    const tickers = [...this.domManager.getTickers(TickerArea.WATCHLIST, TickerVisibility.ALL)];
-    const buckets = new Map<WatchCategoryId, number>();
-    const uncategorizedTickers: string[] = [];
-
-    const categoryMap = await this.categoryManager.getBatchCategory(tickers);
-    for (const ticker of tickers) {
-      const entry = categoryMap.get(ticker);
-      if (!entry) {
-        throw new Error(`Missing category for ticker ${ticker}`);
-      }
-      const { watch: watchCat } = entry;
-      this.recordBucketSummary(buckets, uncategorizedTickers, ticker, watchCat);
-    }
-
-    return this.toBucketSummary(buckets, uncategorizedTickers);
+  async summarizeBuckets(changedTickers?: readonly string[]): Promise<BucketSummary> {
+    // Serialize calls so concurrent targeted calls cannot adjust the same snapshot twice.
+    const run = this.summarizeChain.then(async () => this.computeBucketSummary(changedTickers));
+    this.summarizeChain = run.then(
+      () => undefined,
+      () => undefined
+    );
+    return run;
   }
 
   // ── Private painters ──
@@ -188,7 +202,7 @@ export class PaintManager implements IPaintManager {
       }
       this.resetTickerVisuals($symbol, context);
       const symbolColor = this.resolveSymbolColor(categories.watch, ticker, context);
-      this.paintTickerVisuals(ticker, categories, symbolColor, context, $symbol);
+      this.paintTickerVisuals(categories, symbolColor, context, $symbol);
     }
   }
 
@@ -200,23 +214,17 @@ export class PaintManager implements IPaintManager {
     const $flag = $(Constants.DOM.FLAGS.MARKING);
     const $exchange = $(Constants.DOM.BASIC.EXCHANGE);
 
-    // Reset header elements
-    $name.css('color', Constants.UI.COLORS.DEFAULT);
-    $flag.css('color', Constants.UI.COLORS.DEFAULT);
-    $exchange.css('color', Constants.UI.COLORS.DEFAULT);
-
     // Fetch categories via unified manager (flag still needed here)
     const { flag: flagCategory } = await this.categoryManager.getTickerCategory(ticker);
 
     // Paint name — delegate color decision to shared display manager
     const displayInfo = await this.displayManager.resolve(ticker);
-    $name.css('color', displayInfo.color);
 
-    // Paint flag and exchange — flag category color
-    if (flagCategory) {
-      $flag.css('color', flagCategory.color);
-      $exchange.css('color', flagCategory.color);
-    }
+    // Colors apply once known so the header never flickers to default while awaiting.
+    $name.css('color', displayInfo.color);
+    const flagColor = flagCategory?.color ?? Constants.UI.COLORS.DEFAULT;
+    $flag.css('color', flagColor);
+    $exchange.css('color', flagColor);
   }
 
   // ── Area context ──
@@ -247,23 +255,6 @@ export class PaintManager implements IPaintManager {
   // ── Per-ticker workflow ──
 
   /**
-   * Record a ticker's watch category in the bucket counts.
-   * Uncategorized tickers are added to the uncategorized list.
-   */
-  private recordBucketSummary(
-    buckets: Map<WatchCategoryId, number>,
-    uncategorizedTickers: string[],
-    ticker: string,
-    watchCat: WatchCategory | undefined
-  ): void {
-    if (watchCat) {
-      buckets.set(watchCat.id, (buckets.get(watchCat.id) ?? 0) + 1);
-    } else {
-      uncategorizedTickers.push(ticker);
-    }
-  }
-
-  /**
    * Resolve the symbol text color for a ticker with priority:
    * watch category color → screener watchlist fallback brown → screener recent → default.
    */
@@ -283,22 +274,13 @@ export class PaintManager implements IPaintManager {
   /**
    * Paint all visuals (symbol color, flag color, tag badges) for a
    * single ticker using the context's pre-computed selectors.
-   * Accepts an optional pre-resolved $symbol to avoid re-querying the DOM.
    */
   private paintTickerVisuals(
-    ticker: string,
     categories: TickerCategory,
     symbolColor: string,
     context: AreaPaintContext,
-    $symbol?: JQuery<HTMLElement>
+    $symbol: JQuery<HTMLElement>
   ): void {
-    if (!$symbol || $symbol.length === 0) {
-      $symbol = this.findSingleSymbol(context.area, ticker);
-      if ($symbol.length === 0) {
-        return;
-      }
-    }
-
     this.paintSymbolColor($symbol, symbolColor);
     this.paintSingleFlag($symbol, context.itemSelector, context.flagSelector, categories.flag?.color);
     this.paintTickerTags($symbol, context.area, categories.tags);
@@ -307,10 +289,133 @@ export class PaintManager implements IPaintManager {
   // ── Summary output ──
 
   /**
-   * Convert internal bucket accumulator to the public BucketSummary type.
+   * Compute the bucket summary, adjusting the last full snapshot for the
+   * changed tickers when possible and falling back to a full recompute otherwise.
    */
-  private toBucketSummary(buckets: Map<WatchCategoryId, number>, uncategorizedTickers: string[]): BucketSummary {
-    return { buckets, uncategorizedCount: uncategorizedTickers.length };
+  private async computeBucketSummary(changedTickers?: readonly string[]): Promise<BucketSummary> {
+    if (changedTickers !== undefined) {
+      const adjusted = await this.adjustBucketSummary(changedTickers);
+      if (adjusted !== undefined) {
+        return adjusted;
+      }
+    }
+    return this.computeFullBucketSummary();
+  }
+
+  /**
+   * Re-resolve every watchlist ticker and rebuild the bucket snapshot.
+   * The snapshot is replaced only after every ticker resolves, and the
+   * returned summary does not alias snapshot state.
+   */
+  private async computeFullBucketSummary(): Promise<BucketSummary> {
+    const tickers = [...this.domManager.getTickers(TickerArea.WATCHLIST, TickerVisibility.ALL)];
+    const buckets = new Map<WatchCategoryId, number>();
+    let uncategorizedCount = 0;
+    const categories = new Map<string, WatchCategoryId | undefined>();
+
+    const categoryMap = await this.categoryManager.getBatchCategory(tickers);
+    for (const ticker of tickers) {
+      const entry = categoryMap.get(ticker);
+      if (!entry) {
+        throw new Error(`Missing category for ticker ${ticker}`);
+      }
+      const { watch: watchCat } = entry;
+      if (watchCat) {
+        buckets.set(watchCat.id, (buckets.get(watchCat.id) ?? 0) + 1);
+      } else {
+        uncategorizedCount++;
+      }
+      categories.set(ticker, watchCat?.id);
+    }
+
+    this.bucketSnapshot = {
+      categories,
+      buckets: new Map(buckets),
+      uncategorizedCount,
+    };
+    return { buckets, uncategorizedCount };
+  }
+
+  /**
+   * Adjust snapshot counts for the changed tickers only.
+   * @returns A copy of the updated summary, or undefined when the
+   * incremental path cannot be used and a full recompute is needed.
+   */
+  private async adjustBucketSummary(changedTickers: readonly string[]): Promise<BucketSummary | undefined> {
+    const snapshot = this.bucketSnapshot;
+    if (!snapshot) {
+      return undefined;
+    }
+
+    const tickers = this.domManager.getTickers(TickerArea.WATCHLIST, TickerVisibility.ALL);
+    if (!this.matchesSnapshot(snapshot, tickers, changedTickers)) {
+      return undefined;
+    }
+
+    const uniqueChanged = [...new Set(changedTickers)];
+    if (uniqueChanged.length === 0) {
+      return this.snapshotSummary(snapshot);
+    }
+
+    const categoryMap = await this.categoryManager.getBatchCategory(uniqueChanged);
+
+    // Resolve every changed ticker before mutating, so a missing category leaves the snapshot untouched.
+    const nextCategories = new Map<string, WatchCategoryId | undefined>();
+    for (const ticker of uniqueChanged) {
+      const entry = categoryMap.get(ticker);
+      if (!entry) {
+        throw new Error(`Missing category for ticker ${ticker}`);
+      }
+      nextCategories.set(ticker, entry.watch?.id);
+    }
+
+    for (const [ticker, nextId] of nextCategories) {
+      const prevId = snapshot.categories.get(ticker);
+      if (prevId !== nextId) {
+        this.adjustSnapshotBucket(snapshot, prevId, -1);
+        this.adjustSnapshotBucket(snapshot, nextId, 1);
+        snapshot.categories.set(ticker, nextId);
+      }
+    }
+    return this.snapshotSummary(snapshot);
+  }
+
+  /** Copy a snapshot's buckets into a standalone summary. */
+  private snapshotSummary(snapshot: BucketSnapshot): BucketSummary {
+    return { buckets: new Map(snapshot.buckets), uncategorizedCount: snapshot.uncategorizedCount };
+  }
+
+  /**
+   * Whether the snapshot still describes the current watchlist (size and
+   * membership) and every changed ticker belongs to that watchlist.
+   */
+  private matchesSnapshot(snapshot: BucketSnapshot, tickers: Set<string>, changedTickers: readonly string[]): boolean {
+    if (tickers.size !== snapshot.categories.size) {
+      return false;
+    }
+    for (const ticker of snapshot.categories.keys()) {
+      if (!tickers.has(ticker)) {
+        return false;
+      }
+    }
+    return changedTickers.every((ticker) => tickers.has(ticker));
+  }
+
+  /**
+   * Apply a single-ticker delta to a snapshot bucket, treating
+   * `undefined` as the uncategorized count and dropping emptied buckets.
+   */
+  private adjustSnapshotBucket(snapshot: BucketSnapshot, categoryId: WatchCategoryId | undefined, delta: number): void {
+    if (categoryId === undefined) {
+      snapshot.uncategorizedCount += delta;
+      return;
+    }
+    const next = (snapshot.buckets.get(categoryId) ?? 0) + delta;
+    if (next <= 0) {
+      snapshot.buckets.delete(categoryId);
+    } else {
+      snapshot.buckets.set(categoryId, next);
+    }
   }
 
   // ── Single-ticker painters ──

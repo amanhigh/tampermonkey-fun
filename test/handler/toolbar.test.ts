@@ -10,6 +10,7 @@ import { Constants } from '../../src/models/shared/constant';
 const mockJQuery = {
   append: jest.fn().mockReturnThis(),
   appendTo: jest.fn().mockReturnThis(),
+  attr: jest.fn().mockReturnThis(),
   change: jest.fn().mockReturnThis(),
   on: jest.fn().mockReturnThis(),
 } as any;
@@ -107,6 +108,17 @@ describe('ToolbarHandler', () => {
         expect.any(Function)
       );
       expect(mockJQuery.change).not.toHaveBeenCalled();
+    });
+
+    it('sets concise left/right hover tooltips on S, A, R, and J', () => {
+      toolbarHandler.render();
+
+      expect(mockJQuery.attr.mock.calls).toEqual([
+        ['title', 'Left: Start Tracking\nRight: Stop Tracking'],
+        ['title', 'Left: Create Alert (+20%)\nRight: Link Investing Ticker\nCtrl+Left: Map Exchange'],
+        ['title', 'Left: Refresh Alerts\nRight: Open Actions Panel'],
+        ['title', 'Left: Toggle Journal\nRight: Toggle Audit'],
+      ]);
     });
 
     it('starts tracking when the S button is clicked', () => {

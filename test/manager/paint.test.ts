@@ -647,6 +647,24 @@ describe('PaintManager', () => {
       mockJQueryElement.css.mockClear();
     });
 
+    /** Build a ticker category carrying only the given watch category. */
+    const tickerCategory = (id: WatchCategoryId | undefined): TickerCategory => ({
+      watch: id ? { id, color: 'red', label: id, recordUpdate: null } : undefined,
+      flag: undefined,
+      tags: [],
+    });
+
+    /** Mutable watch-category state consulted by the mocked batch lookup. */
+    const useCategoryState = (state: Map<string, WatchCategoryId | undefined>): void => {
+      mockCategoryManager.getTickerCategory.mockImplementation(async (ticker: string) =>
+        tickerCategory(state.get(ticker))
+      );
+    };
+
+    /** Argument lists of every getBatchCategory call, in order. */
+    const batchCalls = (): string[][] =>
+      (mockCategoryManager.getBatchCategory as jest.Mock).mock.calls.map((call) => [...call[0]]);
+
     it('should summarize WATCHLIST buckets without painting DOM', async () => {
       mockDomManager.getTickers.mockReturnValue(new Set(['AAPL', 'GOOG']));
       mockCategoryManager.getTickerCategory.mockImplementation(async (ticker: string) => {
@@ -674,6 +692,135 @@ describe('PaintManager', () => {
 
       expect(result.buckets.size).toBe(0);
       expect(result.uncategorizedCount).toBe(0);
+    });
+
+    it('should adjust only the changed tickers after a full summary', async () => {
+      const state = new Map<string, WatchCategoryId | undefined>([
+        ['AAPL', WatchCategoryId.READY],
+        ['GOOG', WatchCategoryId.READY],
+        ['MSFT', undefined],
+      ]);
+      useCategoryState(state);
+      mockDomManager.getTickers.mockReturnValue(new Set(['AAPL', 'GOOG', 'MSFT']));
+
+      const full = await paintManager.summarizeBuckets();
+      expect(full.buckets.get(WatchCategoryId.READY)).toBe(2);
+      expect(full.uncategorizedCount).toBe(1);
+
+      // AAPL leaves READY for uncategorized; MSFT leaves uncategorized for RUNNING
+      state.set('AAPL', undefined);
+      state.set('MSFT', WatchCategoryId.RUNNING);
+
+      const adjusted = await paintManager.summarizeBuckets(['AAPL', 'MSFT']);
+
+      expect(batchCalls()).toEqual([
+        ['AAPL', 'GOOG', 'MSFT'],
+        ['AAPL', 'MSFT'],
+      ]);
+      expect(adjusted.buckets.get(WatchCategoryId.READY)).toBe(1);
+      expect(adjusted.buckets.get(WatchCategoryId.RUNNING)).toBe(1);
+      expect(adjusted.uncategorizedCount).toBe(1);
+    });
+
+    it('should fall back to a full recompute when watchlist membership changed', async () => {
+      const state = new Map<string, WatchCategoryId | undefined>([
+        ['AAPL', WatchCategoryId.READY],
+        ['GOOG', undefined],
+      ]);
+      useCategoryState(state);
+      mockDomManager.getTickers.mockReturnValue(new Set(['AAPL', 'GOOG']));
+
+      await paintManager.summarizeBuckets();
+
+      state.set('AAPL', WatchCategoryId.RUNNING);
+      state.set('MSFT', WatchCategoryId.READY);
+      mockDomManager.getTickers.mockReturnValue(new Set(['AAPL', 'GOOG', 'MSFT']));
+
+      const result = await paintManager.summarizeBuckets(['AAPL']);
+
+      expect(batchCalls()).toEqual([
+        ['AAPL', 'GOOG'],
+        ['AAPL', 'GOOG', 'MSFT'],
+      ]);
+      expect(result.buckets.get(WatchCategoryId.RUNNING)).toBe(1);
+      expect(result.buckets.get(WatchCategoryId.READY)).toBe(1);
+      expect(result.uncategorizedCount).toBe(1);
+    });
+
+    it('should fall back to a full recompute for a targeted call without a prior snapshot', async () => {
+      const state = new Map<string, WatchCategoryId | undefined>([
+        ['AAPL', WatchCategoryId.READY],
+        ['GOOG', undefined],
+      ]);
+      useCategoryState(state);
+      mockDomManager.getTickers.mockReturnValue(new Set(['AAPL', 'GOOG']));
+
+      const result = await paintManager.summarizeBuckets(['AAPL']);
+
+      expect(batchCalls()).toEqual([['AAPL', 'GOOG']]);
+      expect(result.buckets.get(WatchCategoryId.READY)).toBe(1);
+      expect(result.uncategorizedCount).toBe(1);
+    });
+
+    it('should serialize concurrent targeted calls without drifting counts', async () => {
+      const state = new Map<string, WatchCategoryId | undefined>([
+        ['AAPL', WatchCategoryId.READY],
+        ['GOOG', WatchCategoryId.READY],
+      ]);
+      mockDomManager.getTickers.mockReturnValue(new Set(['AAPL', 'GOOG']));
+
+      const resolvers: Array<() => void> = [];
+      mockCategoryManager.getBatchCategory.mockImplementation(
+        (tickers: string[]) =>
+          new Promise<Map<string, TickerCategory>>((resolve) => {
+            resolvers.push(() => {
+              const map = new Map<string, TickerCategory>();
+              for (const ticker of tickers) {
+                map.set(ticker, tickerCategory(state.get(ticker)));
+              }
+              resolve(map);
+            });
+          })
+      );
+
+      const flushMicrotasks = (): Promise<void> =>
+        new Promise<void>((resolve) => {
+          setTimeout(resolve, 0);
+        });
+
+      const fullPromise = paintManager.summarizeBuckets();
+      await flushMicrotasks();
+      resolvers.shift()?.();
+      const full = await fullPromise;
+      expect(full.buckets.get(WatchCategoryId.READY)).toBe(2);
+
+      state.set('AAPL', WatchCategoryId.RUNNING);
+      const first = paintManager.summarizeBuckets(['AAPL']);
+      const second = paintManager.summarizeBuckets(['GOOG']);
+      await flushMicrotasks();
+
+      // The second call must not reach the backend until the first settles
+      expect(batchCalls()).toEqual([['AAPL', 'GOOG'], ['AAPL']]);
+      expect(resolvers).toHaveLength(1);
+
+      state.set('GOOG', undefined);
+      resolvers.shift()?.();
+      const firstResult = await first;
+      expect(firstResult.buckets.get(WatchCategoryId.RUNNING)).toBe(1);
+      expect(firstResult.buckets.get(WatchCategoryId.READY)).toBe(1);
+      expect(firstResult.uncategorizedCount).toBe(0);
+
+      await flushMicrotasks();
+      expect(batchCalls()).toEqual([['AAPL', 'GOOG'], ['AAPL'], ['GOOG']]);
+
+      resolvers.shift()?.();
+      const secondResult = await second;
+      expect(secondResult.buckets.get(WatchCategoryId.RUNNING)).toBe(1);
+      expect(secondResult.buckets.get(WatchCategoryId.READY)).toBeUndefined();
+      expect(secondResult.uncategorizedCount).toBe(1);
+
+      // Earlier returned summaries are copies, untouched by later adjustments
+      expect(firstResult.buckets.get(WatchCategoryId.READY)).toBe(1);
     });
   });
 
