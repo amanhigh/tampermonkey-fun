@@ -1,4 +1,4 @@
-/* eslint-disable max-lines */
+/* eslint-disable max-lines -- single DI registry for all layers; splitting it would fragment wiring */
 import { InvestingClient, IInvestingClient } from '../client/integrations/investing';
 import { ImdbHandler, IImdbHandler } from '../handler/integrations/imdb';
 import { ISeerHandler, SeerHandler } from '../handler/integrations/seer';
@@ -601,7 +601,6 @@ export class Factory {
         () =>
           new JournalHandler(
             Factory.manager.dom() as DomManager,
-            Factory.client.os(),
             Factory.manager.journal(),
             Factory.util.smart(),
             Factory.util.ui(),

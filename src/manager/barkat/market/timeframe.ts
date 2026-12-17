@@ -132,7 +132,7 @@ export class TimeFrameManager implements ITimeFrameManager {
   async getTimeFrameInfo(ticker: string): Promise<TimeframeInfo> {
     try {
       const record = await this.tickerManager.getTicker(ticker);
-      const active = toSupportedTimeframes(record.timeframes as TickerTimeframe[]);
+      const active = toSupportedTimeframes(record.timeframes);
       return {
         activeCodes: active.map((tf) => tf.code),
         reviewExempt: isTimeframeReviewExempt(record.type),

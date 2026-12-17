@@ -38,7 +38,7 @@ export class OnLoadHandler implements IOnLoadHandler {
   /** Debounce timer for header title replacement observer */
   private headerRepaintTimer: ReturnType<typeof setTimeout> | null = null;
 
-  // eslint-disable-next-line max-params
+  // eslint-disable-next-line max-params -- Factory-injected collaborators; grouping would hide dependencies
   constructor(
     private readonly waitUtil: IWaitUtil,
     private readonly observeUtil: IObserveUtil,

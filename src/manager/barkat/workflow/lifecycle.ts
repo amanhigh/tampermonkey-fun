@@ -59,7 +59,7 @@ export interface ILifecycleManager {
 export class LifecycleManager implements ILifecycleManager {
   // Ordered lifecycle cleanup requires each collaborator (ticker, category,
   // alert ticker, publisher, alert, price alert, investing) to be explicit.
-  // eslint-disable-next-line max-params
+  // eslint-disable-next-line max-params -- ordered cleanup requires each collaborator explicit
   constructor(
     private readonly tickerClient: ITickerClient,
     private readonly categoryManager: ICategoryManager,

@@ -60,7 +60,7 @@ export class CommandInputHandler implements ICommandInputHandler {
         const [action, value] = processor.value.split('=');
         this.processCommandInput(action, value);
         break;
-      default:
+      case 'UNKNOWN':
         this.displayHelpMessage();
     }
   }

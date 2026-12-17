@@ -240,7 +240,7 @@ export class TradingViewManager implements ITradingViewManager {
 
   /** @inheritdoc */
   isSwiftKeysEnabled(): boolean {
-    return $(`#${Constants.UI.IDS.CHECKBOXES.SWIFT}`).prop('checked');
+    return $(`#${Constants.UI.IDS.CHECKBOXES.SWIFT}`).prop('checked') === true;
   }
 
   /** @inheritdoc */

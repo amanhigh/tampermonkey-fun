@@ -147,7 +147,7 @@ describe('TradingViewManager', () => {
       }),
       getAllShapes: () => Object.entries(drawings).map(([id, spec]) => ({ id, name: spec.name })),
       getShapeById: (id: string) => {
-        const spec = drawings[id];
+        const spec = drawings[id] as (typeof drawings)[string] | undefined;
         if (!spec) {
           return null;
         }
@@ -418,7 +418,7 @@ describe('TradingViewManager', () => {
         priceFormatter: () => ({ format: (value: number) => value.toFixed(2), parse: (value: string) => ({ res: true, value: Number(value) }) }),
         getAllShapes: () => Object.entries(drawings).map(([id, shape]) => ({ id, name: shape.name })),
         getShapeById: (id: string) => {
-          const shape = drawings[id];
+          const shape = drawings[id] as (typeof drawings)[string] | undefined;
           return shape && {
             getPoints: () => [{ price: shape.price, time: -999 }],
             getProperties: () => ({ text: shape.text, visible: shape.visible }),

@@ -76,7 +76,6 @@ export class KiteHandler implements IKiteHandler {
    * @param tvManager - Manager for TradingView operations
    * @param uiUtil - Utility for UI operations
    */
-  // eslint-disable-next-line max-params
   constructor(
     private readonly kiteManager: IKiteManager,
     private readonly waitUtil: IWaitUtil,

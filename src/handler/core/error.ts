@@ -19,6 +19,7 @@ export class GlobalErrorHandler implements IGlobalErrorHandler {
    * @private
    */
   private handleSyncError(
+    this: void,
     evt: Event | string,
     source?: string,
     lineno?: number,
@@ -36,7 +37,7 @@ export class GlobalErrorHandler implements IGlobalErrorHandler {
    * Handles unhandled Promise rejections
    * @private
    */
-  private handleAsyncError(event: PromiseRejectionEvent): void {
+  private handleAsyncError(this: void, event: PromiseRejectionEvent): void {
     console.debug('Unhandled Promise Rejection:', event);
     const error = event.reason instanceof Error ? event.reason : new Error(String(event.reason));
     Notifier.error(error.message);

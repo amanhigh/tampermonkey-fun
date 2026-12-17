@@ -93,7 +93,7 @@ export class KeyConfig implements IKeyConfig {
    * @param kiteHandler Kite handler
    * @param alertHandler Alert handler for direct physical-code actions
    */
-  // eslint-disable-next-line max-lines-per-function, max-params
+  // eslint-disable-next-line max-lines-per-function, max-params -- key-registry constructor wires all injected handlers in one place
   constructor(
     private readonly timeFrameManager: ITimeFrameManager,
     private readonly watchlistHandler: IWatchListHandler,

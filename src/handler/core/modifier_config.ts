@@ -30,8 +30,7 @@ export class ModifierKeyConfig implements IModifierKeyConfig {
   private readonly _shiftKeys: KeyMap;
   private readonly _altKeys: KeyMap;
 
-  // TASK Break Lines later for all eslint-disables
-  // eslint-disable-next-line max-lines-per-function
+  // eslint-disable-next-line max-lines-per-function -- single registry of all modifier key maps; splitting obscures the binding table
   constructor(
     private readonly domManager: IDomManager,
     private readonly styleManager: IStyleManager,

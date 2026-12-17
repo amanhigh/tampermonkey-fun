@@ -564,7 +564,7 @@ describe('TimeFrameManager', () => {
       const mockClick = jest.fn();
       mockJQuery.mockReturnValue({ length: 1, click: mockClick });
 
-      const result = await timeFrameManager.applyTimeframe(code);
+      const result = timeFrameManager.applyTimeframe(code);
 
       expect(result).toBe(true);
       expect(mockJQuery).toHaveBeenCalledWith(`${Constants.DOM.HEADER.TIMEFRAME}:nth(${toolbar})`);
@@ -574,7 +574,7 @@ describe('TimeFrameManager', () => {
     it('should return false when toolbar element not found', async () => {
       mockJQuery.mockReturnValue({ length: 0 });
 
-      const result = await timeFrameManager.applyTimeframe(TickerTimeframe.YR);
+      const result = timeFrameManager.applyTimeframe(TickerTimeframe.YR);
 
       expect(result).toBe(false);
     });

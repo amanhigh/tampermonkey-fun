@@ -47,6 +47,14 @@ export interface IJournalManager {
   screenshotTicker(ticker: string, type: string, timeframe: TickerTimeframe): Promise<ScreenshotResponse[]>;
 
   /**
+   * Captures a region screenshot of the trade checklist for a ticker.
+   * @param ticker Trading symbol to capture
+   * @param type Screenshot purpose/type used in filenames (e.g. 'set')
+   * @returns Promise resolving with checklist screenshot metadata
+   */
+  captureRegionScreenshot(ticker: string, type: string): Promise<ScreenshotResponse>;
+
+  /**
    * Finds the latest TAKEN/RUNNING journal for a ticker.
    * @param ticker Trading symbol to search for
    * @returns Promise resolving with the running journal or null if none found
@@ -235,11 +243,16 @@ export class JournalManager extends BaseManager implements IJournalManager {
         window: 'TradingView',
         notify: false,
       });
-      screenshot.timeframe = code as JournalTimeframe;
+      screenshot.timeframe = code;
       screenshots.push(screenshot);
     }
 
     return screenshots;
+  }
+
+  /** @inheritdoc */
+  public async captureRegionScreenshot(ticker: string, type: string): Promise<ScreenshotResponse> {
+    return this.osClient.screenshotRegion(ticker, type);
   }
 
   /** @inheritdoc */

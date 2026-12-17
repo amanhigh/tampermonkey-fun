@@ -93,7 +93,7 @@ function createTickerArea(config: TickerAreaConfig): TickerArea {
           return `${selected} ${symbol}:visible`;
         case TickerVisibility.VISIBLE:
           return `${symbol}:visible`;
-        default:
+        case TickerVisibility.ALL:
           return symbol;
       }
     },

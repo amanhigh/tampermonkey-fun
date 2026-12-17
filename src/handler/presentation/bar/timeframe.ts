@@ -250,10 +250,9 @@ export class TimeFrameBar extends BaseBar<TimeFrameBarData> implements ITimeFram
    */
   private bindChipClicks($root: JQuery): void {
     const chipSelector = `.${this.bemElement('chip')}`;
-    // eslint-disable-next-line @typescript-eslint/no-misused-promises
     $root.off(`click.${EVENT_NS}`, chipSelector).on(`click.${EVENT_NS}`, chipSelector, (e) => {
       e.stopPropagation();
-      void this.handleChipClick($(e.currentTarget));
+      void this.handleChipClick($(e.currentTarget as HTMLElement));
     });
   }
 

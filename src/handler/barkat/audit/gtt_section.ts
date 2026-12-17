@@ -84,7 +84,7 @@ export class GttAuditSection extends BaseAuditSection implements IAuditSection {
       Notifier.success(`Deleted ${orderIds.length} GTT order(s) for ${tvTicker}`);
       return true;
     } catch (error) {
-      Notifier.error(`Failed to delete GTT orders: ${error}`);
+      Notifier.error(`Failed to delete GTT orders: ${(error as Error).message}`);
       return false;
     }
   };

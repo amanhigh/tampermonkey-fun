@@ -20,7 +20,7 @@ const MIDDLE_MOUSE_BUTTON = 2;
  *
  * WatchlistBar subscribes directly to its domain refresh events.
  */
-// eslint-disable-next-line @typescript-eslint/no-empty-object-type
+// eslint-disable-next-line @typescript-eslint/no-empty-object-type -- intentionally empty marker interface; identity only, no members
 export interface IWatchlistBar extends IBaseBar {}
 
 /**

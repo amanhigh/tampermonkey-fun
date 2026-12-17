@@ -130,7 +130,7 @@ export class AlertFeedHandler implements IAlertFeedHandler {
   private async handleAlertClick(event: JQuery.ClickEvent): Promise<void> {
     event.preventDefault();
 
-    const $element = $(event.currentTarget);
+    const $element = $(event.currentTarget as HTMLElement);
     const { name, ticker, href } = this.extractAlertInfo($element);
 
     const action = event.ctrlKey ? AlertClickAction.MAP : AlertClickAction.OPEN;

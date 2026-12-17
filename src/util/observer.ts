@@ -63,7 +63,7 @@ export class ObserveUtil implements IObserveUtil {
 
       return observer;
     } catch (error) {
-      throw new Error(`Failed to create attribute observer: ${error}`);
+      throw new Error(`Failed to create attribute observer: ${(error as Error).message}`);
     }
   }
 
@@ -87,7 +87,7 @@ export class ObserveUtil implements IObserveUtil {
 
       return observer;
     } catch (error) {
-      throw new Error(`Failed to create node observer: ${error}`);
+      throw new Error(`Failed to create node observer: ${(error as Error).message}`);
     }
   }
 }

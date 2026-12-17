@@ -40,7 +40,7 @@ export interface AlertBarData {
  * Extends {@link IBaseBar} which provides `refresh`
  * and `registerEvents` from the BaseBar lifecycle.
  */
-// eslint-disable-next-line @typescript-eslint/no-empty-object-type
+// eslint-disable-next-line @typescript-eslint/no-empty-object-type -- intentionally empty marker interface; identity only, no members
 export interface IAlertBar extends IBaseBar {}
 
 /**

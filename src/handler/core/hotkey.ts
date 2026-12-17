@@ -168,6 +168,8 @@ export class HotkeyHandler implements IHotkeyHandler {
       case 'alt':
         this.modifierKeyConfig.executeAltAction(event.key, event);
         break;
+      case null:
+        break;
     }
   }
 

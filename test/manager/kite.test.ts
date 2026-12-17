@@ -127,7 +127,7 @@ describe('KiteManager', () => {
 
       const managerDeletion = kiteManager.deleteOrder('123');
       let completed = false;
-      managerDeletion.then(() => {
+      void managerDeletion.then(() => {
         completed = true;
       });
 

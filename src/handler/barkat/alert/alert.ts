@@ -68,7 +68,7 @@ export interface IAlertHandler {
  * Handles alert operations and user interactions
  */
 export class AlertHandler implements IAlertHandler {
-  // eslint-disable-next-line max-params
+  // eslint-disable-next-line max-params -- Factory-injected collaborators; grouping would hide dependencies
   constructor(
     private readonly alertManager: IAlertManager,
     private readonly tradingViewManager: ITradingViewManager,
@@ -192,8 +192,10 @@ export class AlertHandler implements IAlertHandler {
       case AlertClickAction.OPEN:
         void this.handleOpenAction(event);
         break;
-      default:
-        throw new Error(`Unknown alert action: ${event.action}`);
+      default: {
+        const unknownAction: string = event.action;
+        throw new Error(`Unknown alert action: ${unknownAction}`);
+      }
     }
   }
 

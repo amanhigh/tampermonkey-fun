@@ -24,7 +24,7 @@ const EMOJI = {
  * Extends {@link IBaseBar} which provides `refresh`
  * and `registerEvents` from the BaseBar lifecycle.
  */
-// eslint-disable-next-line @typescript-eslint/no-empty-object-type
+// eslint-disable-next-line @typescript-eslint/no-empty-object-type -- intentionally empty marker interface; identity only, no members
 export interface IAlertSummaryBar extends IBaseBar {}
 
 /**
@@ -126,7 +126,6 @@ export class AlertSummaryBar extends BaseBar<readonly Alert[] | null> implements
    */
   private bindPillClicks($root: JQuery, data: readonly Alert[] | null): void {
     const pillSelector = `[${this.bemDataAttr('index')}]`;
-    // eslint-disable-next-line @typescript-eslint/no-misused-promises
     $root.off('click', pillSelector).on('click', pillSelector, (event: JQuery.ClickEvent) => {
       event.stopPropagation();
       this.handlePillClick(event, data);

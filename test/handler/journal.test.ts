@@ -1,5 +1,4 @@
 import { JournalHandler } from '../../src/handler/barkat/workflow/journal';
-import { IOsClient } from '../../src/client/kohan/os';
 import { IJournalManager } from '../../src/manager/barkat/workflow/journal';
 import { ISmartPrompt, SmartChoiceGroup, SmartPromptResponseType } from '../../src/util/smart';
 import { IUIUtil } from '../../src/util/ui';
@@ -29,7 +28,6 @@ jest.mock('../../src/util/notify', () => ({
 describe('JournalHandler', () => {
   let journalHandler: JournalHandler;
   let mockTickerManager: jest.Mocked<DomManager>;
-  let mockOsClient: jest.Mocked<IOsClient>;
   let mockJournalManager: jest.Mocked<IJournalManager>;
   let mockSmartPrompt: jest.Mocked<ISmartPrompt>;
   let mockUiUtil: jest.Mocked<IUIUtil>;
@@ -69,18 +67,12 @@ describe('JournalHandler', () => {
       openTicker: jest.fn().mockResolvedValue(undefined),
     } as unknown as jest.Mocked<DomManager>;
 
-    mockOsClient = {
-      screenshotRegion: jest.fn(),
-      screenshot: jest.fn(),
-      getClip: jest.fn(),
-      getBaseUrl: jest.fn(),
-    } as unknown as jest.Mocked<IOsClient>;
-
     mockJournalManager = {
       createReasonText: jest.fn(),
       createJournal: jest.fn(),
       publishJournalOpenEvent: jest.fn().mockResolvedValue(undefined),
       screenshotTicker: jest.fn(),
+      captureRegionScreenshot: jest.fn(),
       findRunningJournal: jest.fn(),
       addJournalImages: jest.fn().mockResolvedValue(undefined),
       addReasonTags: jest.fn().mockResolvedValue(undefined),
@@ -135,7 +127,6 @@ describe('JournalHandler', () => {
 
     journalHandler = new JournalHandler(
       mockTickerManager,
-      mockOsClient,
       mockJournalManager,
       mockSmartPrompt,
       mockUiUtil,
@@ -305,7 +296,7 @@ describe('JournalHandler', () => {
       // Step 1: note
       mockSmartPrompt.showTextareaModal.mockResolvedValue(Constants.TRADING.PROMPT.TRADE_INFO);
       // Step 2: checklist screenshot
-      (mockOsClient.screenshotRegion as jest.Mock).mockResolvedValue({
+      (mockJournalManager.captureRegionScreenshot as jest.Mock).mockResolvedValue({
         file_name: 'TCS_20240422_0930_checklist_set.png',
         full_path: '/home/aman/Downloads/TCS_20240422_0930_checklist_set.png',
         timeframe: 'TMN',
@@ -337,7 +328,7 @@ describe('JournalHandler', () => {
         Constants.TRADING.PROMPT.TRADE_INFO,
         'Save Note'
       );
-      expect(mockOsClient.screenshotRegion).toHaveBeenCalledWith('TCS', 'set');
+      expect(mockJournalManager.captureRegionScreenshot).toHaveBeenCalledWith('TCS', 'set');
       expect(mockSmartPrompt.showModal).toHaveBeenCalledWith(
         Constants.TRADING.PROMPT.REASONS,
         [expectedOverrideGroup, expectedSequenceGroupTMN]
@@ -371,7 +362,7 @@ describe('JournalHandler', () => {
 
       await journalHandler.handleRecordJournal(JournalActionType.SET);
 
-      expect(mockOsClient.screenshotRegion).not.toHaveBeenCalled();
+      expect(mockJournalManager.captureRegionScreenshot).not.toHaveBeenCalled();
       expect(mockJournalManager.screenshotTicker).not.toHaveBeenCalled();
       expect(mockJournalManager.createJournal).not.toHaveBeenCalled();
       expect(mockJournalManager.publishJournalOpenEvent).not.toHaveBeenCalled();
@@ -383,7 +374,7 @@ describe('JournalHandler', () => {
 
       await journalHandler.handleRecordJournal(JournalActionType.SET);
 
-      expect(mockOsClient.screenshotRegion).not.toHaveBeenCalled();
+      expect(mockJournalManager.captureRegionScreenshot).not.toHaveBeenCalled();
       expect(mockJournalManager.screenshotTicker).not.toHaveBeenCalled();
       expect(mockJournalManager.createJournal).not.toHaveBeenCalled();
       expect(mockJournalManager.publishJournalOpenEvent).not.toHaveBeenCalled();
@@ -392,11 +383,11 @@ describe('JournalHandler', () => {
     it('should abort SET journal flow when checklist region screenshot returns 409', async () => {
       mockTickerManager.getTicker.mockReturnValue('TCS');
       mockSmartPrompt.showTextareaModal.mockResolvedValue(Constants.TRADING.PROMPT.TRADE_INFO);
-      (mockOsClient.screenshotRegion as jest.Mock).mockRejectedValue(new Error('409 Conflict: screenshot aborted'));
+      (mockJournalManager.captureRegionScreenshot as jest.Mock).mockRejectedValue(new Error('409 Conflict: screenshot aborted'));
 
       await journalHandler.handleRecordJournal(JournalActionType.SET);
 
-      expect(mockOsClient.screenshotRegion).toHaveBeenCalledWith('TCS', 'set');
+      expect(mockJournalManager.captureRegionScreenshot).toHaveBeenCalledWith('TCS', 'set');
       expect(Notifier.warn).toHaveBeenCalledWith('Checklist screenshot was cancelled, aborting journal creation.');
       expect(mockSmartPrompt.showModal).not.toHaveBeenCalled();
       expect(mockJournalManager.screenshotTicker).not.toHaveBeenCalled();
@@ -407,7 +398,7 @@ describe('JournalHandler', () => {
     it('should abort SET journal flow when reason prompt is cancelled after checklist screenshot', async () => {
       mockTickerManager.getTicker.mockReturnValue('TCS');
       mockSmartPrompt.showTextareaModal.mockResolvedValue(Constants.TRADING.PROMPT.TRADE_INFO);
-      (mockOsClient.screenshotRegion as jest.Mock).mockResolvedValue({
+      (mockJournalManager.captureRegionScreenshot as jest.Mock).mockResolvedValue({
         file_name: 'TCS_20240422_0930_checklist_set.png',
         full_path: '/home/aman/Downloads/TCS_20240422_0930_checklist_set.png',
         timeframe: 'TMN',
@@ -416,7 +407,7 @@ describe('JournalHandler', () => {
 
       await journalHandler.handleRecordJournal(JournalActionType.SET);
 
-      expect(mockOsClient.screenshotRegion).toHaveBeenCalledWith('TCS', 'set');
+      expect(mockJournalManager.captureRegionScreenshot).toHaveBeenCalledWith('TCS', 'set');
       expect(mockJournalManager.screenshotTicker).not.toHaveBeenCalled();
       expect(mockJournalManager.createJournal).not.toHaveBeenCalled();
       expect(mockJournalManager.publishJournalOpenEvent).not.toHaveBeenCalled();

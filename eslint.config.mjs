@@ -32,8 +32,11 @@ export default [
     plugins: {
       '@typescript-eslint': typescript,
     },
+    linterOptions: {
+      reportUnusedDisableDirectives: 'error',
+    },
     rules: {
-      ...typescript.configs['recommended'].rules,
+      ...typescript.configs['recommended-type-checked'].rules,
 
       // Keep only TypeScript-specific rules that add value beyond tsconfig
       '@typescript-eslint/no-unused-vars': [
@@ -44,12 +47,7 @@ export default [
         },
       ],
       'no-unused-private-class-members': 'error',
-      '@typescript-eslint/no-floating-promises': 'error',
-      '@typescript-eslint/await-thenable': 'error',
-      '@typescript-eslint/no-misused-promises': 'error',
-      '@typescript-eslint/prefer-as-const': 'warn',
-      '@typescript-eslint/prefer-readonly': 'warn',
-      '@typescript-eslint/require-await': 'error',
+      '@typescript-eslint/prefer-readonly': 'error',
       '@typescript-eslint/no-explicit-any': [
         'error',
         {
@@ -59,33 +57,215 @@ export default [
       '@typescript-eslint/promise-function-async': 'error',
 
       // Added critical missing rules
-      '@typescript-eslint/no-unsafe-assignment': 'error',
-      '@typescript-eslint/no-unsafe-call': 'error',
-      '@typescript-eslint/no-unsafe-member-access': 'error',
+      '@typescript-eslint/switch-exhaustiveness-check': 'error',
       'no-eval': 'error',
-      'no-implied-eval': 'error',
+      'no-async-promise-executor': 'error',
+      'no-unsafe-finally': 'error',
+      'no-fallthrough': 'error',
+      'no-debugger': 'error',
+      'no-dupe-else-if': 'error',
+      'no-constant-binary-expression': 'error',
+      'no-unreachable': 'error',
+      'no-sparse-arrays': 'error',
 
       // Code quality rules
       'max-lines': ['error', { max: 500, skipComments: true, skipBlankLines: true }],
-      'max-lines-per-function': ['warn', { max: 50, skipComments: true, skipBlankLines: true }],
-      complexity: ['warn', 10],
-      'max-depth': ['warn', 3],
-      'max-nested-callbacks': ['warn', 3],
-      'max-params': ['warn', 6],
+      'max-lines-per-function': ['error', { max: 50, skipComments: true, skipBlankLines: true }],
+      complexity: ['error', 10],
+      'max-depth': ['error', 3],
+      'max-nested-callbacks': ['error', 3],
+      'max-params': ['error', 6],
 
-      // Essential style rules
-      'linebreak-style': ['error', 'unix'],
-      semi: ['error', 'always'],
-      'no-multiple-empty-lines': ['error', { max: 1 }],
-      // "no-trailing-spaces": "error",
-      'eol-last': 'error',
+      // Formatting (quotes, semicolons, line endings, blank lines) is owned by Prettier (.prettierrc), not ESLint.
 
       // Runtime behavior rules
       eqeqeq: 'error',
       'no-var': 'error',
-      'prefer-const': 'warn',
+      'prefer-const': 'error',
       // "no-console": "warn",
-      curly: 'warn',
+      curly: 'error',
+    },
+  },
+  {
+    files: ['src/handler/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['**/repo/**', '**/client/**'],
+              message: 'Handlers must not import repositories or clients directly; go through a manager.',
+            },
+            {
+              group: ['**/core/factory'],
+              message: 'Do not use Factory directly outside Core; dependencies are injected via constructors.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ['src/manager/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['**/handler/**'],
+              message: 'Managers must not import handlers (backward dependency).',
+            },
+            {
+              group: ['**/core/factory'],
+              message: 'Do not use Factory directly outside Core; dependencies are injected via constructors.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ['src/repo/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['**/handler/**', '**/manager/**'],
+              message: 'Repositories must not import handlers or managers (backward dependency).',
+            },
+            {
+              group: ['**/core/factory'],
+              message: 'Do not use Factory directly outside Core; dependencies are injected via constructors.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ['src/client/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['**/handler/**', '**/manager/**'],
+              message: 'Clients must not import handlers or managers (backward dependency).',
+            },
+            {
+              group: ['**/core/factory'],
+              message: 'Do not use Factory directly outside Core; dependencies are injected via constructors.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ['src/models/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['**/handler/**', '**/manager/**', '**/repo/**', '**/client/**'],
+              message: 'Models must not import handler, manager, repository, or client layers.',
+            },
+            {
+              group: ['**/core/factory'],
+              message: 'Do not use Factory directly outside Core; dependencies are injected via constructors.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ['src/util/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['**/core/factory'],
+              message: 'Do not use Factory directly outside Core; dependencies are injected via constructors.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ['test/**/*.ts'],
+    languageOptions: {
+      parser: typescriptParser,
+      parserOptions: {
+        project: './tsconfig.eslint.json',
+        ecmaVersion: 2022,
+        sourceType: 'module',
+      },
+      globals: {
+        ...globals.browser,
+        ...globals.greasemonkey,
+        ...globals.jquery,
+        ...globals.jest,
+      },
+    },
+    plugins: {
+      '@typescript-eslint': typescript,
+    },
+    linterOptions: {
+      reportUnusedDisableDirectives: 'error',
+    },
+    // Deliberately excludes production-only rules (no-explicit-any, no-unsafe-*, require-await, promise-function-async, curly, size/complexity): test mocks are intentionally untyped and async-double heavy. Census 2026-12: unsafe/any family 500-900 sites each.
+    rules: {
+      '@typescript-eslint/no-unused-vars': [
+        'error',
+        {
+          argsIgnorePattern: '^_',
+          varsIgnorePattern: '^_',
+        },
+      ],
+      'no-debugger': 'error',
+      'no-eval': 'error',
+      'no-implied-eval': 'error',
+      '@typescript-eslint/no-floating-promises': 'error',
+      '@typescript-eslint/await-thenable': 'error',
+      '@typescript-eslint/no-misused-promises': 'error',
+      '@typescript-eslint/only-throw-error': 'error',
+      '@typescript-eslint/prefer-promise-reject-errors': 'error',
+      '@typescript-eslint/restrict-template-expressions': 'error',
+      '@typescript-eslint/no-unnecessary-condition': 'error',
+      eqeqeq: 'error',
+      'no-async-promise-executor': 'error',
+      'no-fallthrough': 'error',
+      'no-dupe-else-if': 'error',
+      'no-constant-binary-expression': 'error',
+      'no-unreachable': 'error',
+      'no-sparse-arrays': 'error',
+      'prefer-const': 'error',
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: "MemberExpression[object.name=/^(describe|test|it)$/][property.name='only']",
+          message: 'Focused tests are not allowed; remove .only.',
+        },
+        {
+          selector: "CallExpression[callee.name=/^(fit|fdescribe)$/]",
+          message: 'Focused tests are not allowed; use test/it/describe.',
+        },
+        {
+          selector: "CallExpression[callee.name=/^(xit|xtest|xdescribe)$/]",
+          message: 'Skipped tests are not allowed; remove xit/xtest/xdescribe.',
+        },
+      ],
     },
   },
 ];
