@@ -3,12 +3,12 @@ import { Constants } from '../../../models/shared/constant';
 import { ITickerManager } from './ticker';
 import { IJournalManager } from '../workflow/journal';
 import { Notifier } from '../../../util/notify';
-import { TickerState, TickerUpdateRequest } from '../../../models/barkat/market/ticker';
+import { TickerState, TickerType, TickerTrend, TickerUpdateRequest } from '../../../models/barkat/market/ticker';
 import { WatchCategory, WatchCategoryId } from '../../../models/barkat/market/watch';
 import { FlagCategory, FlagCategoryId } from '../../../models/barkat/market/flag';
 import { TickerCategory, TickerTag } from '../../../models/barkat/market/category';
 import { Ticker, isTimeframeReviewExempt } from '../../../models/barkat/market/ticker';
-import { TickerTimeframe } from '../../../models/barkat/market/timeframe';
+import { TickerTimeframe, TopTimeframe } from '../../../models/barkat/market/timeframe';
 import { WatchClassifier, FlagClassifier } from './classification';
 import { IPublisher } from '../../core/event_bus';
 import { DomainEventType } from '../../../models/barkat/domain_event';
@@ -259,6 +259,7 @@ export class CategoryManager implements ICategoryManager {
         watch: backendWatch,
         flag: FlagClassifier.findByTicker(tickerRecord),
         tags,
+        ...this.trendCheckField(tickerRecord),
       };
     }
 
@@ -283,7 +284,12 @@ export class CategoryManager implements ICategoryManager {
       return undefined;
     }
 
-    return { watch, flag, tags };
+    return {
+      watch,
+      flag,
+      tags,
+      ...this.trendCheckField(tickerRecord),
+    };
   }
 
   // ── Tag helpers ──
@@ -311,6 +317,30 @@ export class CategoryManager implements ICategoryManager {
       tags.push(TickerTag.FNO);
     }
     return tags;
+  }
+
+  /**
+   * Spread fragment carrying the trend check when one applies.
+   * Returns a check only for equities with a known saved trend; the top
+   * timeframe is derived from the saved timeframe codes. Missing or
+   * unknown runtime trend values yield no check. Omits the property
+   * entirely otherwise (exactOptionalPropertyTypes).
+   */
+  private trendCheckField(tickerRecord: Ticker | undefined): Pick<TickerCategory, 'trendCheck'> {
+    if (tickerRecord === undefined || tickerRecord.type !== TickerType.EQUITY) {
+      return {};
+    }
+
+    const trend = tickerRecord.trend;
+    if (trend !== TickerTrend.UPTREND && trend !== TickerTrend.SIDEWAYS && trend !== TickerTrend.DOWNTREND) {
+      return {};
+    }
+
+    const timeframe: TopTimeframe =
+      tickerRecord.timeframes.length === 0 || tickerRecord.timeframes.includes(TickerTimeframe.DL)
+        ? TickerTimeframe.TMN
+        : TickerTimeframe.SMN;
+    return { trendCheck: { trend, timeframe } };
   }
 
   // ── Classification helpers ──

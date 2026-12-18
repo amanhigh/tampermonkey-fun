@@ -3,9 +3,13 @@ import { ICategoryManager } from '../barkat/market/category';
 import { IDomManager } from './dom';
 import { IDisplayManager } from './display';
 import { IRecentManager } from '../barkat/market/recent';
+import { IBarkatManager } from '../barkat/market/barkat';
 import { Constants } from '../../models/shared/constant';
 import { BucketSummary, WatchCategoryId, WatchCategory } from '../../models/barkat/market/watch';
-import { TickerCategory, TickerTag } from '../../models/barkat/market/category';
+import { TickerCategory, TickerTag, TrendCheck } from '../../models/barkat/market/category';
+import { TickerTrend } from '../../models/barkat/market/ticker';
+import { toTickerTrend } from '../../models/barkat/market/analysis';
+import { ALL_FLAG_CATEGORIES } from '../../models/barkat/market/flag';
 
 /**
  * Interface for managing painting operations for TradingView elements
@@ -81,12 +85,14 @@ interface BucketSnapshot {
 export class PaintManager implements IPaintManager {
   private bucketSnapshot: BucketSnapshot | undefined;
   private summarizeChain: Promise<void> = Promise.resolve();
+  private readonly trendCheckGenerations = new Map<string, number>();
 
   constructor(
     private readonly domManager: IDomManager,
     private readonly categoryManager: ICategoryManager,
     private readonly recentManager: IRecentManager,
-    private readonly displayManager: IDisplayManager
+    private readonly displayManager: IDisplayManager,
+    private readonly barkatManager: IBarkatManager
   ) {}
 
   /** @inheritdoc */
@@ -203,6 +209,10 @@ export class PaintManager implements IPaintManager {
       this.resetTickerVisuals($symbol, context);
       const symbolColor = this.resolveSymbolColor(categories.watch, ticker, context);
       this.paintTickerVisuals(categories, symbolColor, context, $symbol);
+      if (area === TickerArea.WATCHLIST && categories.trendCheck) {
+        // Fire-and-forget: trend comparison must never block painting.
+        void this.scheduleTrendCheck(area, ticker, categories.trendCheck, $symbol);
+      }
     }
   }
 
@@ -506,6 +516,76 @@ export class PaintManager implements IPaintManager {
   }
 
   /**
+   * Fire-and-forget trend comparison: never blocks painting, clears any stale
+   * badge first, and the generation guard drops superseded schedules.
+   */
+  private async scheduleTrendCheck(
+    area: TickerArea,
+    ticker: string,
+    check: TrendCheck,
+    $symbol: JQuery<HTMLElement>
+  ): Promise<void> {
+    const generation = (this.trendCheckGenerations.get(ticker) ?? 0) + 1;
+    this.trendCheckGenerations.set(ticker, generation);
+
+    // Drop any existing badge now so a stale color never shows while fetching.
+    const $owned = $symbol.siblings(TAG_CONTAINER_SELECTOR);
+    if ($owned.length > 0) {
+      const $container = $owned.first();
+      $container.children(`.${Constants.UI.TAGS.TREND_BADGE_CLASS}`).remove();
+      if ($container.children().length === 0) {
+        $container.remove();
+      }
+    }
+
+    const computed = await this.fetchComputedTrend(ticker, check);
+
+    if (this.trendCheckGenerations.get(ticker) !== generation) {
+      return;
+    }
+    const $current = this.findSingleSymbol(area, ticker);
+    if ($current.length === 0) {
+      return;
+    }
+    if (computed === undefined) {
+      this.paintTrendBadge($current, check, undefined);
+    } else if (computed !== check.trend) {
+      this.paintTrendBadge($current, check, computed);
+    }
+    // Match: do nothing — the badge was already cleared synchronously above
+    // and the generation guard prevents a stale schedule from re-adding it.
+  }
+
+  /**
+   * Fetch the computed trend at the check's timeframe only (no fallback);
+   * failures yield undefined and a log line, never a retry.
+   */
+  private async fetchComputedTrend(ticker: string, check: TrendCheck): Promise<TickerTrend | undefined> {
+    try {
+      const analysis = await this.barkatManager.getTickerAnalysis(ticker);
+      const row = analysis.timeframes.find((candidate) => candidate.timeframe === check.timeframe);
+      if (row === undefined) {
+        console.warn(
+          `[PaintManager] Trend check unavailable for ${ticker} (${check.timeframe}): missing timeframe row for ${check.timeframe}`
+        );
+        return undefined;
+      }
+      const computed = toTickerTrend(row.trend);
+      if (computed === undefined) {
+        console.warn(
+          `[PaintManager] Trend check unavailable for ${ticker} (${check.timeframe}): unknown trend value: ${row.trend}`
+        );
+        return undefined;
+      }
+      return computed;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      console.warn(`[PaintManager] Trend check unavailable for ${ticker} (${check.timeframe}): ${message}`);
+      return undefined;
+    }
+  }
+
+  /**
    * Create and insert an owned tag container immediately after the symbol.
    */
   private createTagContainer($symbol: JQuery<HTMLElement>): JQuery<HTMLElement> {
@@ -544,17 +624,51 @@ export class PaintManager implements IPaintManager {
       .attr('title', visual.tooltip)
       .text(visual.icon);
   }
+
+  // ── Trend comparison badges ──
+
+  /**
+   * Render a mismatch dot or an unavailable hollow ring; the badge carries no
+   * TAG_ATTRIBUTE, so static tag reconciliation never removes it.
+   */
+  private paintTrendBadge($symbol: JQuery<HTMLElement>, check: TrendCheck, computed: TickerTrend | undefined): void {
+    const savedCategory = ALL_FLAG_CATEGORIES.find((c) => (c.id as string) === (check.trend as string));
+    const computedCategory =
+      computed === undefined ? undefined : ALL_FLAG_CATEGORIES.find((c) => (c.id as string) === (computed as string));
+    const state = computedCategory ? 'mismatch' : 'unavailable';
+    const title = computedCategory
+      ? `Trend Mismatch — ${check.timeframe}\nSaved: ${savedCategory?.label ?? check.trend}\nBarkat: ${computedCategory.label}`
+      : `Barkat Trend Unavailable — ${check.timeframe}`;
+    const color = computedCategory?.color ?? 'transparent';
+
+    // Reuse the row's single trend badge, creating one in the owned container when absent.
+    const $owned = $symbol.siblings(TAG_CONTAINER_SELECTOR);
+    const $container = $owned.length > 0 ? $owned.first() : this.createTagContainer($symbol);
+    const $existing = $container.children(`.${Constants.UI.TAGS.TREND_BADGE_CLASS}`);
+    let $badge: JQuery<HTMLElement>;
+    if ($existing.length > 0) {
+      $badge = $existing.first();
+    } else {
+      $badge = $('<span>').addClass(Constants.UI.TAGS.TREND_BADGE_CLASS);
+      $container.append($badge);
+    }
+    $badge
+      .attr(Constants.UI.TAGS.TREND_STATE_ATTRIBUTE, state)
+      .attr('title', title)
+      .css('background-color', color)
+      .text('');
+  }
 }
 
 // ── Owned ticker tag nodes ──
 /** Container rendered as a sibling of a watchlist symbol (never inside it). */
-const TAG_CONTAINER_CLASS = 'aman-ticker-tag';
+const TAG_CONTAINER_CLASS = Constants.UI.TAGS.CONTAINER_CLASS;
 const TAG_CONTAINER_SELECTOR = `.${TAG_CONTAINER_CLASS}`;
 /** Badge rendered inside a tag container. */
-const TAG_BADGE_CLASS = 'aman-ticker-tag__badge';
+const TAG_BADGE_CLASS = Constants.UI.TAGS.BADGE_CLASS;
 const TAG_BADGE_SELECTOR = `.${TAG_BADGE_CLASS}`;
 /** Attribute carrying the source {@link TickerTag} value on a badge. */
-const TAG_ATTRIBUTE = 'data-ticker-tag';
+const TAG_ATTRIBUTE = Constants.UI.TAGS.ATTRIBUTE;
 
 /** Presentation metadata for a single supplemental tag. */
 interface TickerTagVisual {

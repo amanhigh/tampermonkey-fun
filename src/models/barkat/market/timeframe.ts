@@ -35,6 +35,9 @@ export type Timeframe = Readonly<{
  */
 export type Sequence = readonly [TickerTimeframe, TickerTimeframe, TickerTimeframe, TickerTimeframe];
 
+/** Automatically derived top timeframe for trend analysis. */
+export type TopTimeframe = TickerTimeframe.TMN | TickerTimeframe.SMN;
+
 /**
  * Timeframe-based eligibility snapshot for a single ticker.
  *

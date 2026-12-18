@@ -1,5 +1,7 @@
 import { WatchCategory } from './watch';
 import { FlagCategory } from './flag';
+import { TickerTrend } from './ticker';
+import { TopTimeframe } from './timeframe';
 
 /**
  * Supplemental ticker annotations, independent of watch and flag categories.
@@ -10,6 +12,12 @@ export enum TickerTag {
 
   /** Ticker is an F&O (Futures & Options) symbol. */
   FNO = 'FNO',
+}
+
+/** Saved equity trend and its automatically derived top timeframe, used for trend comparison. */
+export interface TrendCheck {
+  readonly trend: TickerTrend;
+  readonly timeframe: TopTimeframe;
 }
 
 /**
@@ -31,4 +39,7 @@ export interface TickerCategory {
    * Always present — empty when the ticker carries no annotations.
    */
   readonly tags: readonly TickerTag[];
+
+  /** Present only for equities eligible for trend comparison. */
+  readonly trendCheck?: TrendCheck;
 }

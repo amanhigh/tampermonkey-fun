@@ -502,6 +502,59 @@ describe('CategoryManager', () => {
       expect(second.tags).toEqual(expectedAfter);
       expect(mockTickerManager.getTicker).toHaveBeenCalledTimes(2);
     });
+
+    // ── TrendCheck tests ──
+
+    it.each([
+      {
+        label: 'equity with DL saved',
+        trend: TickerTrend.UPTREND,
+        timeframes: [TickerTimeframe.MN, TickerTimeframe.WK, TickerTimeframe.DL],
+        expectedTimeframe: TickerTimeframe.TMN,
+      },
+      {
+        label: 'equity with WK but no DL saved',
+        trend: TickerTrend.DOWNTREND,
+        timeframes: [TickerTimeframe.MN, TickerTimeframe.WK],
+        expectedTimeframe: TickerTimeframe.SMN,
+      },
+      {
+        label: 'equity with SMN/TMN/MN saved',
+        trend: TickerTrend.SIDEWAYS,
+        timeframes: [TickerTimeframe.SMN, TickerTimeframe.TMN, TickerTimeframe.MN],
+        expectedTimeframe: TickerTimeframe.SMN,
+      },
+    ])('should return trendCheck when $label', async ({ trend, timeframes, expectedTimeframe }) => {
+      mockJournalManager.listJournals.mockResolvedValue([]);
+      mockTickerManager.getTicker.mockResolvedValue(
+        makeTicker({ ticker: 'TC_EQUITY', trend, timeframes: timeframes as TickerTimeframe[] })
+      );
+
+      const result = await categoryManager.getTickerCategory('TC_EQUITY');
+
+      expect(result.trendCheck).toEqual({ trend, timeframe: expectedTimeframe });
+    });
+
+    it.each([
+      { type: TickerType.CRYPTO, ticker: 'TC_CRYPTO' },
+      { type: TickerType.INDEX, ticker: 'TC_INDEX' },
+    ])('should not return trendCheck for non-equity $type with a valid trend', async ({ type, ticker }) => {
+      mockJournalManager.listJournals.mockResolvedValue([]);
+      mockTickerManager.getTicker.mockResolvedValue(makeTicker({ ticker, type, trend: TickerTrend.UPTREND }));
+
+      const result = await categoryManager.getTickerCategory(ticker);
+
+      expect(result.trendCheck).toBeUndefined();
+    });
+
+    it('should not return trendCheck for equity with missing trend', async () => {
+      mockJournalManager.listJournals.mockResolvedValue([]);
+      mockTickerManager.getTicker.mockResolvedValue(makeTicker({ ticker: 'TC_NOTREND', trend: undefined }));
+
+      const result = await categoryManager.getTickerCategory('TC_NOTREND');
+
+      expect(result.trendCheck).toBeUndefined();
+    });
   });
 
   // ── recordWatchCategory ──
