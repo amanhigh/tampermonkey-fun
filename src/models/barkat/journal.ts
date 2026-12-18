@@ -1,6 +1,6 @@
 import { ScreenshotResponse } from '../integrations/os';
 import { PaginationMetadata } from '../shared/api';
-import { TickerTimeframe } from './market/timeframe';
+import { TickerTimeframe, TopTimeframe } from './market/timeframe';
 
 // ── Journal API Types ──
 
@@ -12,7 +12,7 @@ export type JournalStatus = 'SET' | 'RUNNING' | 'SUCCESS' | 'FAIL' | 'MISSED' | 
  * Strict journal anchor top timeframe forwarded to the Journal API.
  * Only the writable top-of-tuple values are valid for journal creation.
  */
-export type JournalTopTimeframe = TickerTimeframe.YR | TickerTimeframe.SMN | TickerTimeframe.TMN;
+export type JournalTopTimeframe = TickerTimeframe.YR | TopTimeframe;
 
 export type JournalTimeframe = 'DL' | 'WK' | 'MN' | 'TMN' | 'SMN' | 'YR';
 

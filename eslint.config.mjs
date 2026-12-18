@@ -160,6 +160,47 @@ export default [
     },
   },
   {
+    // Exported free functions bypass interfaces in layered components; models, utilities and entrypoints (core) are unaffected.
+    files: ['src/manager/**/*.ts', 'src/handler/**/*.ts', 'src/client/**/*.ts', 'src/repo/**/*.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: 'ExportNamedDeclaration[declaration.type="FunctionDeclaration"]',
+          message:
+            'Exported functions are not allowed in managers/handlers/clients/repos; expose behaviour through an interface and inject the interface.',
+        },
+        {
+          selector:
+            'ExportNamedDeclaration[declaration.type="VariableDeclaration"] > VariableDeclaration > VariableDeclarator[init.type="ArrowFunctionExpression"]',
+          message:
+            'Exported functions are not allowed in managers/handlers/clients/repos; expose behaviour through an interface and inject the interface.',
+        },
+        {
+          selector:
+            'ExportNamedDeclaration[declaration.type="VariableDeclaration"] > VariableDeclaration > VariableDeclarator[init.type="FunctionExpression"]',
+          message:
+            'Exported functions are not allowed in managers/handlers/clients/repos; expose behaviour through an interface and inject the interface.',
+        },
+        {
+          selector: 'ExportDefaultDeclaration[declaration.type="FunctionDeclaration"]',
+          message:
+            'Exported functions are not allowed in managers/handlers/clients/repos; expose behaviour through an interface and inject the interface.',
+        },
+        {
+          selector: 'ExportDefaultDeclaration[declaration.type="ArrowFunctionExpression"]',
+          message:
+            'Exported functions are not allowed in managers/handlers/clients/repos; expose behaviour through an interface and inject the interface.',
+        },
+        {
+          selector: 'ExportDefaultDeclaration[declaration.type="FunctionExpression"]',
+          message:
+            'Exported functions are not allowed in managers/handlers/clients/repos; expose behaviour through an interface and inject the interface.',
+        },
+      ],
+    },
+  },
+  {
     files: ['src/repo/**/*.ts'],
     rules: {
       'no-restricted-imports': [

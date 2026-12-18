@@ -5,9 +5,12 @@ import { IDomManager } from '../../src/manager/presentation/dom';
 import { IDisplayManager } from '../../src/manager/presentation/display';
 import { IRecentManager } from '../../src/manager/barkat/market/recent';
 import { Constants } from '../../src/models/shared/constant';
-import { TickerCategory, TickerTag } from '../../src/models/barkat/market/category';
+import { TickerCategory, TickerTag, TrendCheck } from '../../src/models/barkat/market/category';
 import { WatchCategoryId } from '../../src/models/barkat/market/watch';
-import { TickerTrend } from '../../src/models/barkat/market/ticker';
+import { Trend } from '../../src/models/barkat/market/ticker';
+import { IBarkatManager } from '../../src/manager/barkat/market/barkat';
+import { BarkatTickerAnalysis, BarkatTimeframe } from '../../src/models/barkat/market/analysis';
+import { TickerTimeframe } from '../../src/models/barkat/market/timeframe';
 
 // Mock jQuery
 const mockJQueryElement: any = {
@@ -40,6 +43,9 @@ const TAG_CONTAINER_CLASS = 'aman-ticker-tag';
 const TAG_CONTAINER_SELECTOR = `.${TAG_CONTAINER_CLASS}`;
 const TAG_BADGE_CLASS = 'aman-ticker-tag__badge';
 const TAG_BADGE_SELECTOR = `.${TAG_BADGE_CLASS}`;
+const TREND_BADGE_CLASS = 'aman-ticker-tag__trend';
+const TREND_BADGE_SELECTOR = `.${TREND_BADGE_CLASS}`;
+const TREND_STATE_ATTRIBUTE = 'data-trend-state';
 const TAG_ATTRIBUTE = 'data-ticker-tag';
 const TIMEFRAME_TOOLTIP = 'Timeframe Pending — YR timeframe not selected';
 const FNO_TOOLTIP = 'F&O — Futures & Options';
@@ -84,6 +90,7 @@ function selectorMatcher(selector: string): (node: FixtureNode) => boolean {
   }
   if (selector === TAG_CONTAINER_SELECTOR) return (node) => node.hasClass(TAG_CONTAINER_CLASS);
   if (selector === TAG_BADGE_SELECTOR) return (node) => node.hasClass(TAG_BADGE_CLASS);
+  if (selector === TREND_BADGE_SELECTOR) return (node) => node.hasClass(TREND_BADGE_CLASS);
   if (selector === TickerArea.WATCHLIST.getItemSelector()) return (node) => node.hasClass('symbol-WatchRow');
   if (selector === TickerArea.SCREENER.getItemSelector()) return (node) => node.hasClass('row-RdUXZpkv');
   if (selector === TickerArea.WATCHLIST.getFlagSelector()) return (node) => node.hasClass('uiMarker');
@@ -262,6 +269,7 @@ describe('PaintManager', () => {
   let mockCategoryManager: jest.Mocked<ICategoryManager>;
   let mockDisplayManager: jest.Mocked<IDisplayManager>;
   let mockRecentManager: jest.Mocked<IRecentManager>;
+  let mockBarkatManager: jest.Mocked<IBarkatManager>;
 
   beforeEach(() => {
     mockDomManager = {
@@ -283,15 +291,13 @@ describe('PaintManager', () => {
 
     // Wire getBatchCategory to delegate to getTickerCategory so paint tests
     // continue to work without additional setup in each test.
-    (mockCategoryManager.getBatchCategory as jest.Mock).mockImplementation(
-      async (tickers: string[]) => {
-        const map = new Map<string, TickerCategory>();
-        for (const t of tickers) {
-          map.set(t, await mockCategoryManager.getTickerCategory(t));
-        }
-        return map;
-      },
-    );
+    (mockCategoryManager.getBatchCategory as jest.Mock).mockImplementation(async (tickers: string[]) => {
+      const map = new Map<string, TickerCategory>();
+      for (const t of tickers) {
+        map.set(t, await mockCategoryManager.getTickerCategory(t));
+      }
+      return map;
+    });
 
     mockDisplayManager = {
       resolve: jest.fn().mockResolvedValue({ state: 'DEFAULT', color: Constants.UI.COLORS.DEFAULT }),
@@ -302,7 +308,18 @@ describe('PaintManager', () => {
       isRecent: jest.fn().mockResolvedValue(false),
     } as unknown as jest.Mocked<IRecentManager>;
 
-    paintManager = new PaintManager(mockDomManager, mockCategoryManager, mockRecentManager, mockDisplayManager);
+    mockBarkatManager = {
+      getTickerAnalysis: jest.fn().mockResolvedValue({ ticker: 'NIFTY', timeframes: [] }),
+      registerEvents: jest.fn(),
+    } as unknown as jest.Mocked<IBarkatManager>;
+
+    paintManager = new PaintManager(
+      mockDomManager,
+      mockCategoryManager,
+      mockRecentManager,
+      mockDisplayManager,
+      mockBarkatManager
+    );
     jest.clearAllMocks();
   });
 
@@ -394,7 +411,7 @@ describe('PaintManager', () => {
       mockDomManager.getTickers.mockReturnValue(new Set(['NIFTY']));
       mockCategoryManager.getTickerCategory.mockResolvedValue({
         watch: { id: WatchCategoryId.READY, color: 'red', label: 'Ready', recordUpdate: null },
-        flag: { id: 'SIDEWAYS' as any, color: 'orange', label: 'Sideways', update: { trend: TickerTrend.SIDEWAYS } },
+        flag: { id: 'SIDEWAYS' as any, color: 'orange', label: 'Sideways', update: { trend: Trend.SIDEWAYS } },
         tags: [],
       });
 
@@ -494,31 +511,45 @@ describe('PaintManager', () => {
     });
 
     /** Configure a categorized ticker carrying exactly the supplied tags. */
-    const setTickerCategory = (tags: TickerTag[]): void => {
+    const setTickerCategory = (tags: TickerTag[], trendCheck?: TrendCheck): void => {
       mockCategoryManager.getTickerCategory.mockResolvedValue({
         watch: { id: WatchCategoryId.READY, color: 'red', label: 'Ready', recordUpdate: null },
-        flag: { id: 'SIDEWAYS' as any, color: 'orange', label: 'Sideways', update: { trend: TickerTrend.SIDEWAYS } },
+        flag: { id: 'SIDEWAYS' as any, color: 'orange', label: 'Sideways', update: { trend: Trend.SIDEWAYS } },
         tags: [...tags],
+        ...(trendCheck ? { trendCheck } : {}),
       });
     };
 
+    /** Let fire-and-forget trend checks settle (microtasks drain before timers). */
+    const flushTrendChecks = async (): Promise<void> => {
+      await new Promise<void>((resolve) => {
+        setTimeout(resolve, 0);
+      });
+    };
+
+    /** Build a Barkat analysis payload from [timeframe, trend] rows. */
+    const analysisWith = (rows: ReadonlyArray<readonly [BarkatTimeframe, Trend]>): BarkatTickerAnalysis => ({
+      ticker: 'NIFTY',
+      timeframes: rows.map(([timeframe, trend]) => ({ timeframe, status: 'pass' as const, trend })),
+    });
+
     /** Owned tag containers sitting beside watchlist symbols. */
     const ownedContainers = (): FixtureNode[] =>
-      [...fixture.rows.values()].flatMap((row) =>
-        row.children.filter((child) => child.hasClass(TAG_CONTAINER_CLASS))
-      );
+      [...fixture.rows.values()].flatMap((row) => row.children.filter((child) => child.hasClass(TAG_CONTAINER_CLASS)));
 
     /** Badges inside the owned tag containers. */
     const ownedBadges = (): FixtureNode[] =>
-      ownedContainers().flatMap((container) =>
-        container.children.filter((child) => child.hasClass(TAG_BADGE_CLASS))
-      );
+      ownedContainers().flatMap((container) => container.children.filter((child) => child.hasClass(TAG_BADGE_CLASS)));
 
     /** Sorted tag identities currently rendered as badges. */
     const renderedTags = (): TickerTag[] =>
       ownedBadges()
         .map((badge) => badge.attrs.get(TAG_ATTRIBUTE) as TickerTag)
         .sort();
+
+    /** Trend badges inside the owned tag containers. */
+    const trendBadges = (): FixtureNode[] =>
+      ownedContainers().flatMap((container) => container.children.filter((child) => child.hasClass(TREND_BADGE_CLASS)));
 
     /** Badge glyph + tooltip expected per tag. */
     const TAG_CASES: ReadonlyArray<readonly [TickerTag, string, string]> = [
@@ -640,12 +671,194 @@ describe('PaintManager', () => {
       expect(ownedContainers()).toHaveLength(0);
       expect(ownedBadges()).toHaveLength(0);
     });
+
+    it('should not call Barkat analysis when no trendCheck is present', async () => {
+      setTickerCategory([TickerTag.FNO]);
+
+      await paintManager.paint();
+      await flushTrendChecks();
+
+      expect(mockBarkatManager.getTickerAnalysis).not.toHaveBeenCalled();
+      expect(trendBadges()).toHaveLength(0);
+    });
+
+    it('should render a mismatch trend badge when Barkat trend differs at the top timeframe', async () => {
+      setTickerCategory([], { trend: Trend.DOWNTREND, timeframe: TickerTimeframe.TMN });
+      mockBarkatManager.getTickerAnalysis.mockResolvedValue(
+        analysisWith([
+          [TickerTimeframe.SMN, Trend.DOWNTREND],
+          [TickerTimeframe.TMN, Trend.UPTREND],
+        ])
+      );
+
+      await paintManager.paint();
+      await flushTrendChecks();
+
+      expect(mockBarkatManager.getTickerAnalysis).toHaveBeenCalledWith('NIFTY');
+      expect(trendBadges()).toHaveLength(1);
+      const badge = trendBadges()[0];
+      expect(badge.styles.get('background-color')).toBe('lime');
+      expect(badge.attrs.get('title')).toBe('Trend Mismatch — TMN\nSaved: Downtrend / Shorts\nBarkat: Uptrend / Longs');
+      expect(badge.attrs.get(TREND_STATE_ATTRIBUTE)).toBe('mismatch');
+      expect(badge.attrs.get(TAG_ATTRIBUTE)).toBeUndefined();
+      expect(badge.hasClass(TAG_BADGE_CLASS)).toBe(false);
+      expect(badge.textContent).toBe('');
+    });
+
+    it('should render no trend badge when Barkat trend matches the saved SIDEWAYS trend', async () => {
+      setTickerCategory([], { trend: Trend.SIDEWAYS, timeframe: TickerTimeframe.TMN });
+      mockBarkatManager.getTickerAnalysis.mockResolvedValue(analysisWith([[TickerTimeframe.TMN, Trend.SIDEWAYS]]));
+
+      await paintManager.paint();
+      await flushTrendChecks();
+
+      expect(trendBadges()).toHaveLength(0);
+      expect(ownedContainers()).toHaveLength(0);
+    });
+
+    it('should render an unavailable trend badge and warn when Barkat analysis rejects', async () => {
+      const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+      try {
+        setTickerCategory([], { trend: Trend.DOWNTREND, timeframe: TickerTimeframe.TMN });
+        mockBarkatManager.getTickerAnalysis.mockRejectedValue(new Error('service down'));
+
+        await paintManager.paint();
+        await flushTrendChecks();
+
+        expect(trendBadges()).toHaveLength(1);
+        const badge = trendBadges()[0];
+        expect(badge.attrs.get(TREND_STATE_ATTRIBUTE)).toBe('unavailable');
+        expect(badge.attrs.get('title')).toBe('Barkat Trend Unavailable — TMN');
+        expect(badge.styles.get('background-color')).toBe('transparent');
+        expect(warn).toHaveBeenCalledWith(expect.stringContaining('[PaintManager]'));
+        expect(warn).toHaveBeenCalledWith(expect.stringContaining('NIFTY'));
+        expect(warn).toHaveBeenCalledWith(expect.stringContaining('TMN'));
+        expect(warn).toHaveBeenCalledWith(expect.stringContaining('service down'));
+      } finally {
+        warn.mockRestore();
+      }
+    });
+
+    it('should render an unavailable trend badge when the top timeframe row is missing', async () => {
+      const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+      try {
+        setTickerCategory([], { trend: Trend.DOWNTREND, timeframe: TickerTimeframe.TMN });
+        mockBarkatManager.getTickerAnalysis.mockResolvedValue(analysisWith([[TickerTimeframe.SMN, Trend.UPTREND]]));
+
+        await paintManager.paint();
+        await flushTrendChecks();
+
+        expect(trendBadges()).toHaveLength(1);
+        expect(trendBadges()[0].attrs.get(TREND_STATE_ATTRIBUTE)).toBe('unavailable');
+        expect(trendBadges()[0].attrs.get('title')).toBe('Barkat Trend Unavailable — TMN');
+        expect(warn).toHaveBeenCalledWith(expect.stringContaining('[PaintManager]'));
+        expect(warn).toHaveBeenCalledWith(expect.stringContaining('NIFTY'));
+        expect(warn).toHaveBeenCalledWith(expect.stringContaining('missing timeframe'));
+        expect(warn).toHaveBeenCalledWith(expect.stringContaining('TMN'));
+
+        // Unknown runtime trend values are unavailable too
+        mockBarkatManager.getTickerAnalysis.mockResolvedValue({
+          ticker: 'NIFTY',
+          timeframes: [{ timeframe: TickerTimeframe.TMN, status: 'pass', trend: 'unknown' }],
+        } as unknown as BarkatTickerAnalysis);
+        await paintManager.paintTickers(['NIFTY']);
+        await flushTrendChecks();
+
+        expect(trendBadges()).toHaveLength(1);
+        expect(trendBadges()[0].attrs.get(TREND_STATE_ATTRIBUTE)).toBe('unavailable');
+      } finally {
+        warn.mockRestore();
+      }
+    });
+
+    it('should coexist with static tags and clear on a matching repaint', async () => {
+      setTickerCategory([TickerTag.TIMEFRAME_PENDING, TickerTag.FNO], {
+        trend: Trend.DOWNTREND,
+        timeframe: TickerTimeframe.TMN,
+      });
+      mockBarkatManager.getTickerAnalysis.mockResolvedValue(analysisWith([[TickerTimeframe.TMN, Trend.UPTREND]]));
+
+      await paintManager.paint();
+      await flushTrendChecks();
+
+      expect(ownedContainers()).toHaveLength(1);
+      expect(renderedTags()).toEqual([TickerTag.FNO, TickerTag.TIMEFRAME_PENDING]);
+      expect(trendBadges()).toHaveLength(1);
+      expect(trendBadges()[0].styles.get('background-color')).toBe('lime');
+
+      setTickerCategory([TickerTag.TIMEFRAME_PENDING, TickerTag.FNO], {
+        trend: Trend.UPTREND,
+        timeframe: TickerTimeframe.TMN,
+      });
+      await paintManager.paintTickers(['NIFTY']);
+      await flushTrendChecks();
+
+      expect(ownedContainers()).toHaveLength(1);
+      expect(renderedTags()).toEqual([TickerTag.FNO, TickerTag.TIMEFRAME_PENDING]);
+      expect(trendBadges()).toHaveLength(0);
+    });
+
+    it('should not block painting while the trend analysis is pending', async () => {
+      let resolveAnalysis!: (analysis: BarkatTickerAnalysis) => void;
+      mockBarkatManager.getTickerAnalysis.mockReturnValue(
+        new Promise<BarkatTickerAnalysis>((resolve) => {
+          resolveAnalysis = resolve;
+        })
+      );
+      setTickerCategory([], { trend: Trend.DOWNTREND, timeframe: TickerTimeframe.TMN });
+
+      await paintManager.paint();
+
+      // Normal painting finished while the analysis is still in flight
+      expect(fixture.symbols.get('NIFTY')!.styles.get('color')).toBe('red');
+      expect(trendBadges()).toHaveLength(0);
+
+      resolveAnalysis(analysisWith([[TickerTimeframe.TMN, Trend.UPTREND]]));
+      await flushTrendChecks();
+
+      expect(trendBadges()).toHaveLength(1);
+      expect(trendBadges()[0].attrs.get(TREND_STATE_ATTRIBUTE)).toBe('mismatch');
+    });
+
+    it('should not schedule trend checks for screener-only painting', async () => {
+      mockDomManager.isScreenerVisible.mockReturnValue(true);
+      mockDomManager.getTickers.mockImplementation(
+        (area: TickerArea) => new Set(area === TickerArea.SCREENER ? ['NIFTY'] : [])
+      );
+      setTickerCategory([TickerTag.FNO], { trend: Trend.DOWNTREND, timeframe: TickerTimeframe.TMN });
+
+      await paintManager.paint();
+      await flushTrendChecks();
+
+      expect(mockBarkatManager.getTickerAnalysis).not.toHaveBeenCalled();
+      const screenerRow = fixture.screenerRows.get('NIFTY')!;
+      expect(screenerRow.children.filter((child) => child.hasClass(TREND_BADGE_CLASS))).toHaveLength(0);
+      expect(trendBadges()).toHaveLength(0);
+    });
   });
 
   describe('summarizeBuckets', () => {
     beforeEach(() => {
       mockJQueryElement.css.mockClear();
     });
+
+    /** Build a ticker category carrying only the given watch category. */
+    const tickerCategory = (id: WatchCategoryId | undefined): TickerCategory => ({
+      watch: id ? { id, color: 'red', label: id, recordUpdate: null } : undefined,
+      flag: undefined,
+      tags: [],
+    });
+
+    /** Mutable watch-category state consulted by the mocked batch lookup. */
+    const useCategoryState = (state: Map<string, WatchCategoryId | undefined>): void => {
+      mockCategoryManager.getTickerCategory.mockImplementation(async (ticker: string) =>
+        tickerCategory(state.get(ticker))
+      );
+    };
+
+    /** Argument lists of every getBatchCategory call, in order. */
+    const batchCalls = (): string[][] =>
+      (mockCategoryManager.getBatchCategory as jest.Mock).mock.calls.map((call) => [...call[0]]);
 
     it('should summarize WATCHLIST buckets without painting DOM', async () => {
       mockDomManager.getTickers.mockReturnValue(new Set(['AAPL', 'GOOG']));
@@ -674,6 +887,135 @@ describe('PaintManager', () => {
 
       expect(result.buckets.size).toBe(0);
       expect(result.uncategorizedCount).toBe(0);
+    });
+
+    it('should adjust only the changed tickers after a full summary', async () => {
+      const state = new Map<string, WatchCategoryId | undefined>([
+        ['AAPL', WatchCategoryId.READY],
+        ['GOOG', WatchCategoryId.READY],
+        ['MSFT', undefined],
+      ]);
+      useCategoryState(state);
+      mockDomManager.getTickers.mockReturnValue(new Set(['AAPL', 'GOOG', 'MSFT']));
+
+      const full = await paintManager.summarizeBuckets();
+      expect(full.buckets.get(WatchCategoryId.READY)).toBe(2);
+      expect(full.uncategorizedCount).toBe(1);
+
+      // AAPL leaves READY for uncategorized; MSFT leaves uncategorized for RUNNING
+      state.set('AAPL', undefined);
+      state.set('MSFT', WatchCategoryId.RUNNING);
+
+      const adjusted = await paintManager.summarizeBuckets(['AAPL', 'MSFT']);
+
+      expect(batchCalls()).toEqual([
+        ['AAPL', 'GOOG', 'MSFT'],
+        ['AAPL', 'MSFT'],
+      ]);
+      expect(adjusted.buckets.get(WatchCategoryId.READY)).toBe(1);
+      expect(adjusted.buckets.get(WatchCategoryId.RUNNING)).toBe(1);
+      expect(adjusted.uncategorizedCount).toBe(1);
+    });
+
+    it('should fall back to a full recompute when watchlist membership changed', async () => {
+      const state = new Map<string, WatchCategoryId | undefined>([
+        ['AAPL', WatchCategoryId.READY],
+        ['GOOG', undefined],
+      ]);
+      useCategoryState(state);
+      mockDomManager.getTickers.mockReturnValue(new Set(['AAPL', 'GOOG']));
+
+      await paintManager.summarizeBuckets();
+
+      state.set('AAPL', WatchCategoryId.RUNNING);
+      state.set('MSFT', WatchCategoryId.READY);
+      mockDomManager.getTickers.mockReturnValue(new Set(['AAPL', 'GOOG', 'MSFT']));
+
+      const result = await paintManager.summarizeBuckets(['AAPL']);
+
+      expect(batchCalls()).toEqual([
+        ['AAPL', 'GOOG'],
+        ['AAPL', 'GOOG', 'MSFT'],
+      ]);
+      expect(result.buckets.get(WatchCategoryId.RUNNING)).toBe(1);
+      expect(result.buckets.get(WatchCategoryId.READY)).toBe(1);
+      expect(result.uncategorizedCount).toBe(1);
+    });
+
+    it('should fall back to a full recompute for a targeted call without a prior snapshot', async () => {
+      const state = new Map<string, WatchCategoryId | undefined>([
+        ['AAPL', WatchCategoryId.READY],
+        ['GOOG', undefined],
+      ]);
+      useCategoryState(state);
+      mockDomManager.getTickers.mockReturnValue(new Set(['AAPL', 'GOOG']));
+
+      const result = await paintManager.summarizeBuckets(['AAPL']);
+
+      expect(batchCalls()).toEqual([['AAPL', 'GOOG']]);
+      expect(result.buckets.get(WatchCategoryId.READY)).toBe(1);
+      expect(result.uncategorizedCount).toBe(1);
+    });
+
+    it('should serialize concurrent targeted calls without drifting counts', async () => {
+      const state = new Map<string, WatchCategoryId | undefined>([
+        ['AAPL', WatchCategoryId.READY],
+        ['GOOG', WatchCategoryId.READY],
+      ]);
+      mockDomManager.getTickers.mockReturnValue(new Set(['AAPL', 'GOOG']));
+
+      const resolvers: Array<() => void> = [];
+      mockCategoryManager.getBatchCategory.mockImplementation(
+        (tickers: string[]) =>
+          new Promise<Map<string, TickerCategory>>((resolve) => {
+            resolvers.push(() => {
+              const map = new Map<string, TickerCategory>();
+              for (const ticker of tickers) {
+                map.set(ticker, tickerCategory(state.get(ticker)));
+              }
+              resolve(map);
+            });
+          })
+      );
+
+      const flushMicrotasks = (): Promise<void> =>
+        new Promise<void>((resolve) => {
+          setTimeout(resolve, 0);
+        });
+
+      const fullPromise = paintManager.summarizeBuckets();
+      await flushMicrotasks();
+      resolvers.shift()?.();
+      const full = await fullPromise;
+      expect(full.buckets.get(WatchCategoryId.READY)).toBe(2);
+
+      state.set('AAPL', WatchCategoryId.RUNNING);
+      const first = paintManager.summarizeBuckets(['AAPL']);
+      const second = paintManager.summarizeBuckets(['GOOG']);
+      await flushMicrotasks();
+
+      // The second call must not reach the backend until the first settles
+      expect(batchCalls()).toEqual([['AAPL', 'GOOG'], ['AAPL']]);
+      expect(resolvers).toHaveLength(1);
+
+      state.set('GOOG', undefined);
+      resolvers.shift()?.();
+      const firstResult = await first;
+      expect(firstResult.buckets.get(WatchCategoryId.RUNNING)).toBe(1);
+      expect(firstResult.buckets.get(WatchCategoryId.READY)).toBe(1);
+      expect(firstResult.uncategorizedCount).toBe(0);
+
+      await flushMicrotasks();
+      expect(batchCalls()).toEqual([['AAPL', 'GOOG'], ['AAPL'], ['GOOG']]);
+
+      resolvers.shift()?.();
+      const secondResult = await second;
+      expect(secondResult.buckets.get(WatchCategoryId.RUNNING)).toBe(1);
+      expect(secondResult.buckets.get(WatchCategoryId.READY)).toBeUndefined();
+      expect(secondResult.uncategorizedCount).toBe(1);
+
+      // Earlier returned summaries are copies, untouched by later adjustments
+      expect(firstResult.buckets.get(WatchCategoryId.READY)).toBe(1);
     });
   });
 

@@ -57,6 +57,15 @@ export const Constants = Object.freeze({
       } as const,
     },
 
+    // Watchlist ticker tag badge classes/attributes (CSS contract in _ticker_tag.less)
+    TAGS: {
+      CONTAINER_CLASS: 'aman-ticker-tag',
+      BADGE_CLASS: 'aman-ticker-tag__badge',
+      TREND_BADGE_CLASS: 'aman-ticker-tag__trend',
+      ATTRIBUTE: 'data-ticker-tag',
+      TREND_STATE_ATTRIBUTE: 'data-trend-state',
+    },
+
     // UI Component IDs
     IDS: {
       AREAS: {

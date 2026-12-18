@@ -48,8 +48,14 @@ export interface IFilterManager {
   /**
    * Re-apply the current filter chain without modifying it.
    * Useful after a summary repaint.
+   * When `tickers` is omitted or empty, every row is re-evaluated (full
+   * reapply). When `tickers` is provided, only rows belonging to those
+   * tickers (in both areas) are shown or hidden per the current chain and
+   * flag narrowing, leaving all other rows untouched; the result for those
+   * rows is identical to a full reapply.
+   * @param tickers - Tickers whose rows to re-evaluate; omit for a full reapply.
    */
-  reapplyFilters(): void;
+  reapplyFilters(tickers?: readonly string[]): void;
 }
 
 /**
@@ -124,8 +130,53 @@ export class FilterManager implements IFilterManager {
   }
 
   /** @inheritdoc */
-  reapplyFilters(): void {
-    this.applyFilters();
+  reapplyFilters(tickers?: readonly string[]): void {
+    if (!tickers || tickers.length === 0) {
+      this.applyFilters();
+      return;
+    }
+    this.reapplyFiltersForTickers(tickers);
+  }
+
+  /**
+   * Re-evaluate only the given tickers' rows against the current chain,
+   * leaving every other row untouched.
+   * @param tickers - Tickers whose rows to show or hide.
+   */
+  private reapplyFiltersForTickers(tickers: readonly string[]): void {
+    const targeted = new Set(tickers);
+    for (const area of [TickerArea.WATCHLIST, TickerArea.SCREENER]) {
+      $(area.getSymbolSelector(TickerVisibility.ALL))
+        .filter((_: number, el: HTMLElement) => targeted.has(el.textContent || el.innerHTML))
+        .each((_: number, el: HTMLElement) => {
+          const $row = $(el).closest(area.line);
+          if (this.rowMatchesFilters(area, el, $row)) {
+            $row.show();
+          } else {
+            $row.hide();
+          }
+        });
+    }
+  }
+
+  /**
+   * Whether one ticker row stays visible under the current chain and narrowing.
+   * @param area - Ticker area the row belongs to.
+   * @param symbolEl - Symbol element of the row.
+   * @param $row - jQuery collection for the row element.
+   */
+  private rowMatchesFilters(area: TickerArea, symbolEl: HTMLElement, $row: JQuery<HTMLElement>): boolean {
+    // Constructible chains are replacement-first then additive appends, so visibility is the union of matches.
+    const symbolStyle = symbolEl.getAttribute('style') || '';
+    const chainMatches = this.filterChain.some((filter) =>
+      filter.kind === 'symbol'
+        ? symbolStyle.includes(`color: ${filter.color}`)
+        : $row.find(this.flagSelector(area, filter.color)).length > 0
+    );
+    if (!chainMatches) {
+      return false;
+    }
+    return this.narrowFlagColor === undefined || $row.find(this.flagSelector(area, this.narrowFlagColor)).length > 0;
   }
 
   /**

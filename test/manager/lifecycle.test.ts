@@ -7,7 +7,7 @@ import { IAlertTickerManager } from '../../src/manager/barkat/alert/alert_ticker
 import { IAlertManager } from '../../src/manager/barkat/alert/alert';
 import { IPublisher } from '../../src/manager/core/event_bus';
 import { DomainEventType } from '../../src/models/barkat/domain_event';
-import { Ticker, TickerType, TickerState, TickerTrend } from '../../src/models/barkat/market/ticker';
+import { Ticker, TickerType, TickerState, Trend } from '../../src/models/barkat/market/ticker';
 import { TickerTimeframe } from '../../src/models/barkat/market/timeframe';
 import { AlertTicker } from '../../src/models/barkat/alert/alert_ticker';
 import { Alert } from '../../src/models/barkat/alert/alert';
@@ -111,7 +111,7 @@ describe('LifecycleManager', () => {
         timeframes: [TickerTimeframe.MN, TickerTimeframe.WK, TickerTimeframe.DL],
         type: TickerType.EQUITY,
         state: TickerState.WATCHED,
-        trend: TickerTrend.SIDEWAYS,
+        trend: Trend.SIDEWAYS,
         last_opened_at: new Date().toISOString(),
       };
 
@@ -131,7 +131,7 @@ describe('LifecycleManager', () => {
         timeframes: [TickerTimeframe.MN, TickerTimeframe.WK, TickerTimeframe.DL],
         type: TickerType.EQUITY,
         state: TickerState.WATCHED,
-        trend: TickerTrend.SIDEWAYS,
+        trend: Trend.SIDEWAYS,
         last_opened_at: new Date().toISOString(),
       });
 

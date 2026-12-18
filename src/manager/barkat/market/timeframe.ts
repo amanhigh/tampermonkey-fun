@@ -3,6 +3,7 @@ import {
   TickerTimeframe,
   Sequence,
   TimeframeInfo,
+  TopTimeframe,
   TMN_SEQUENCE,
   SMN_SEQUENCE,
   YR_SEQUENCE,
@@ -49,7 +50,7 @@ const SEQUENCE_BY_TIMEFRAME: ReadonlyMap<TickerTimeframe, Sequence> = new Map([
  * Filters timeframe codes to only those in the catalog, preserving catalog order.
  * Unknown/invalid codes are silently dropped.
  */
-function toSupportedTimeframes(codes: TickerTimeframe[]): Timeframe[] {
+function toSupportedTimeframes(codes: readonly TickerTimeframe[]): Timeframe[] {
   const active = new Set(codes);
   return TIMEFRAMES.filter((tf) => active.has(tf.code));
 }
@@ -178,7 +179,7 @@ export class TimeFrameManager implements ITimeFrameManager {
     }
     // AUTO behaviour — derive from backend timeframes
     const codes = await this.getActiveTimeframes();
-    if (codes.length === 0 || codes.includes(TickerTimeframe.DL)) {
+    if (this.resolveTopTimeframe(codes) === TickerTimeframe.TMN) {
       return TMN_SEQUENCE;
     }
     if (codes.includes(TickerTimeframe.WK)) {
@@ -234,6 +235,17 @@ export class TimeFrameManager implements ITimeFrameManager {
   }
 
   // ── Private Helpers ──
+
+  /**
+   * Resolve the automatic top timeframe from saved codes.
+   * Defaults to TMN for empty or unsupported configurations.
+   */
+  private resolveTopTimeframe(codes: readonly TickerTimeframe[]): TopTimeframe {
+    const active = toSupportedTimeframes(codes);
+    return active.length === 0 || active.some((tf) => tf.code === TickerTimeframe.DL)
+      ? TickerTimeframe.TMN
+      : TickerTimeframe.SMN;
+  }
 
   /**
    * Resolve the active backend timeframe codes for the current DOM ticker,

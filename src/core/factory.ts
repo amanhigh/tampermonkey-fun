@@ -246,7 +246,8 @@ export class Factory {
             Factory.manager.dom(),
             Factory.manager.category(),
             Factory.manager.recent(),
-            Factory.manager.display()
+            Factory.manager.display(),
+            Factory.manager.barkat()
           )
       ),
 

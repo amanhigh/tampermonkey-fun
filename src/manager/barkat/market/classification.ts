@@ -1,6 +1,6 @@
 import { TickerTimeframe } from '../../../models/barkat/market/timeframe';
 import { Constants } from '../../../models/shared/constant';
-import { Ticker, TickerType, TickerState, TickerTrend } from '../../../models/barkat/market/ticker';
+import { Ticker, TickerType, TickerState, Trend } from '../../../models/barkat/market/ticker';
 import { ALL_WATCH_CATEGORIES, WatchCategory, WatchCategoryId } from '../../../models/barkat/market/watch';
 import { ALL_FLAG_CATEGORIES, FlagCategory, FlagCategoryId } from '../../../models/barkat/market/flag';
 
@@ -153,11 +153,11 @@ export class FlagClassifier {
       case FlagCategoryId.CRYPTO:
         return ticker.type === TickerType.CRYPTO;
       case FlagCategoryId.UPTREND:
-        return ticker.trend === TickerTrend.UPTREND;
+        return ticker.trend === Trend.UPTREND;
       case FlagCategoryId.SIDEWAYS:
-        return ticker.trend === TickerTrend.SIDEWAYS;
+        return ticker.trend === Trend.SIDEWAYS;
       case FlagCategoryId.DOWNTREND:
-        return ticker.trend === TickerTrend.DOWNTREND;
+        return ticker.trend === Trend.DOWNTREND;
       default:
         return false;
     }
