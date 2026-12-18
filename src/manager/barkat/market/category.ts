@@ -3,7 +3,7 @@ import { Constants } from '../../../models/shared/constant';
 import { ITickerManager } from './ticker';
 import { IJournalManager } from '../workflow/journal';
 import { Notifier } from '../../../util/notify';
-import { TickerState, TickerType, TickerTrend, TickerUpdateRequest } from '../../../models/barkat/market/ticker';
+import { TickerState, TickerType, Trend, TickerUpdateRequest } from '../../../models/barkat/market/ticker';
 import { WatchCategory, WatchCategoryId } from '../../../models/barkat/market/watch';
 import { FlagCategory, FlagCategoryId } from '../../../models/barkat/market/flag';
 import { TickerCategory, TickerTag } from '../../../models/barkat/market/category';
@@ -332,7 +332,7 @@ export class CategoryManager implements ICategoryManager {
     }
 
     const trend = tickerRecord.trend;
-    if (trend !== TickerTrend.UPTREND && trend !== TickerTrend.SIDEWAYS && trend !== TickerTrend.DOWNTREND) {
+    if (trend !== Trend.UPTREND && trend !== Trend.SIDEWAYS && trend !== Trend.DOWNTREND) {
       return {};
     }
 

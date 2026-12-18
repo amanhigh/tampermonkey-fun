@@ -7,8 +7,7 @@ import { IBarkatManager } from '../barkat/market/barkat';
 import { Constants } from '../../models/shared/constant';
 import { BucketSummary, WatchCategoryId, WatchCategory } from '../../models/barkat/market/watch';
 import { TickerCategory, TickerTag, TrendCheck } from '../../models/barkat/market/category';
-import { TickerTrend } from '../../models/barkat/market/ticker';
-import { toTickerTrend } from '../../models/barkat/market/analysis';
+import { Trend } from '../../models/barkat/market/ticker';
 import { ALL_FLAG_CATEGORIES } from '../../models/barkat/market/flag';
 
 /**
@@ -560,7 +559,7 @@ export class PaintManager implements IPaintManager {
    * Fetch the computed trend at the check's timeframe only (no fallback);
    * failures yield undefined and a log line, never a retry.
    */
-  private async fetchComputedTrend(ticker: string, check: TrendCheck): Promise<TickerTrend | undefined> {
+  private async fetchComputedTrend(ticker: string, check: TrendCheck): Promise<Trend | undefined> {
     try {
       const analysis = await this.barkatManager.getTickerAnalysis(ticker);
       const row = analysis.timeframes.find((candidate) => candidate.timeframe === check.timeframe);
@@ -570,14 +569,13 @@ export class PaintManager implements IPaintManager {
         );
         return undefined;
       }
-      const computed = toTickerTrend(row.trend);
-      if (computed === undefined) {
+      if (row.trend !== Trend.UPTREND && row.trend !== Trend.SIDEWAYS && row.trend !== Trend.DOWNTREND) {
         console.warn(
-          `[PaintManager] Trend check unavailable for ${ticker} (${check.timeframe}): unknown trend value: ${row.trend}`
+          `[PaintManager] Trend check unavailable for ${ticker} (${check.timeframe}): unknown trend value: ${String(row.trend)}`
         );
         return undefined;
       }
-      return computed;
+      return row.trend;
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       console.warn(`[PaintManager] Trend check unavailable for ${ticker} (${check.timeframe}): ${message}`);
@@ -631,7 +629,7 @@ export class PaintManager implements IPaintManager {
    * Render a mismatch dot or an unavailable hollow ring; the badge carries no
    * TAG_ATTRIBUTE, so static tag reconciliation never removes it.
    */
-  private paintTrendBadge($symbol: JQuery<HTMLElement>, check: TrendCheck, computed: TickerTrend | undefined): void {
+  private paintTrendBadge($symbol: JQuery<HTMLElement>, check: TrendCheck, computed: Trend | undefined): void {
     const savedCategory = ALL_FLAG_CATEGORIES.find((c) => (c.id as string) === (check.trend as string));
     const computedCategory =
       computed === undefined ? undefined : ALL_FLAG_CATEGORIES.find((c) => (c.id as string) === (computed as string));

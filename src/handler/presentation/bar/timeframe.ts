@@ -2,7 +2,8 @@ import { BaseBar, IBaseBar } from './base';
 import { BarId, BarIndicatorUpdate, BarStatus } from '../../../models/presentation/bar';
 import { DomainEventType } from '../../../models/barkat/domain_event';
 import { TickerTimeframe, TimeframeInfo } from '../../../models/barkat/market/timeframe';
-import { BarkatStatus, BarkatTimeframeAnalysis, BarkatTrend } from '../../../models/barkat/market/analysis';
+import { BarkatStatus, BarkatTimeframeAnalysis } from '../../../models/barkat/market/analysis';
+import { Trend } from '../../../models/barkat/market/ticker';
 import { ITimeFrameManager } from '../../../manager/barkat/market/timeframe';
 import { IBarkatManager } from '../../../manager/barkat/market/barkat';
 import { IDomManager } from '../../../manager/presentation/dom';
@@ -34,10 +35,10 @@ interface TrendPresentation {
 }
 
 /** Readable label and tooltip emoji for each analysis-policy trend; unknown values stay undefined. */
-const TREND_PRESENTATION: Readonly<Partial<Record<BarkatTrend, TrendPresentation>>> = {
-  uptrend: { label: 'Uptrend', emoji: '\u{1F4C8}' },
-  consolidation: { label: 'Consolidation', emoji: '\u27A1\uFE0F' },
-  downtrend: { label: 'Downtrend', emoji: '\u{1F4C9}' },
+const TREND_PRESENTATION: Readonly<Partial<Record<Trend, TrendPresentation>>> = {
+  [Trend.UPTREND]: { label: 'Uptrend', emoji: '\u{1F4C8}' },
+  [Trend.SIDEWAYS]: { label: 'Consolidation', emoji: '\u27A1\uFE0F' },
+  [Trend.DOWNTREND]: { label: 'Downtrend', emoji: '\u{1F4C9}' },
 };
 
 /** Emoji for one verdict, shared by the corner badge and the chip tooltip. */

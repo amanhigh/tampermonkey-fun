@@ -7,9 +7,9 @@ import { IRecentManager } from '../../src/manager/barkat/market/recent';
 import { Constants } from '../../src/models/shared/constant';
 import { TickerCategory, TickerTag, TrendCheck } from '../../src/models/barkat/market/category';
 import { WatchCategoryId } from '../../src/models/barkat/market/watch';
-import { TickerTrend } from '../../src/models/barkat/market/ticker';
+import { Trend } from '../../src/models/barkat/market/ticker';
 import { IBarkatManager } from '../../src/manager/barkat/market/barkat';
-import { BarkatTickerAnalysis, BarkatTimeframe, BarkatTrend } from '../../src/models/barkat/market/analysis';
+import { BarkatTickerAnalysis, BarkatTimeframe } from '../../src/models/barkat/market/analysis';
 import { TickerTimeframe } from '../../src/models/barkat/market/timeframe';
 
 // Mock jQuery
@@ -411,7 +411,7 @@ describe('PaintManager', () => {
       mockDomManager.getTickers.mockReturnValue(new Set(['NIFTY']));
       mockCategoryManager.getTickerCategory.mockResolvedValue({
         watch: { id: WatchCategoryId.READY, color: 'red', label: 'Ready', recordUpdate: null },
-        flag: { id: 'SIDEWAYS' as any, color: 'orange', label: 'Sideways', update: { trend: TickerTrend.SIDEWAYS } },
+        flag: { id: 'SIDEWAYS' as any, color: 'orange', label: 'Sideways', update: { trend: Trend.SIDEWAYS } },
         tags: [],
       });
 
@@ -514,7 +514,7 @@ describe('PaintManager', () => {
     const setTickerCategory = (tags: TickerTag[], trendCheck?: TrendCheck): void => {
       mockCategoryManager.getTickerCategory.mockResolvedValue({
         watch: { id: WatchCategoryId.READY, color: 'red', label: 'Ready', recordUpdate: null },
-        flag: { id: 'SIDEWAYS' as any, color: 'orange', label: 'Sideways', update: { trend: TickerTrend.SIDEWAYS } },
+        flag: { id: 'SIDEWAYS' as any, color: 'orange', label: 'Sideways', update: { trend: Trend.SIDEWAYS } },
         tags: [...tags],
         ...(trendCheck ? { trendCheck } : {}),
       });
@@ -528,7 +528,7 @@ describe('PaintManager', () => {
     };
 
     /** Build a Barkat analysis payload from [timeframe, trend] rows. */
-    const analysisWith = (rows: ReadonlyArray<readonly [BarkatTimeframe, BarkatTrend]>): BarkatTickerAnalysis => ({
+    const analysisWith = (rows: ReadonlyArray<readonly [BarkatTimeframe, Trend]>): BarkatTickerAnalysis => ({
       ticker: 'NIFTY',
       timeframes: rows.map(([timeframe, trend]) => ({ timeframe, status: 'pass' as const, trend })),
     });
@@ -683,11 +683,11 @@ describe('PaintManager', () => {
     });
 
     it('should render a mismatch trend badge when Barkat trend differs at the top timeframe', async () => {
-      setTickerCategory([], { trend: TickerTrend.DOWNTREND, timeframe: TickerTimeframe.TMN });
+      setTickerCategory([], { trend: Trend.DOWNTREND, timeframe: TickerTimeframe.TMN });
       mockBarkatManager.getTickerAnalysis.mockResolvedValue(
         analysisWith([
-          [TickerTimeframe.SMN, 'downtrend'],
-          [TickerTimeframe.TMN, 'uptrend'],
+          [TickerTimeframe.SMN, Trend.DOWNTREND],
+          [TickerTimeframe.TMN, Trend.UPTREND],
         ])
       );
 
@@ -706,8 +706,8 @@ describe('PaintManager', () => {
     });
 
     it('should render no trend badge when Barkat trend matches the saved SIDEWAYS trend', async () => {
-      setTickerCategory([], { trend: TickerTrend.SIDEWAYS, timeframe: TickerTimeframe.TMN });
-      mockBarkatManager.getTickerAnalysis.mockResolvedValue(analysisWith([[TickerTimeframe.TMN, 'consolidation']]));
+      setTickerCategory([], { trend: Trend.SIDEWAYS, timeframe: TickerTimeframe.TMN });
+      mockBarkatManager.getTickerAnalysis.mockResolvedValue(analysisWith([[TickerTimeframe.TMN, Trend.SIDEWAYS]]));
 
       await paintManager.paint();
       await flushTrendChecks();
@@ -719,7 +719,7 @@ describe('PaintManager', () => {
     it('should render an unavailable trend badge and warn when Barkat analysis rejects', async () => {
       const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
       try {
-        setTickerCategory([], { trend: TickerTrend.DOWNTREND, timeframe: TickerTimeframe.TMN });
+        setTickerCategory([], { trend: Trend.DOWNTREND, timeframe: TickerTimeframe.TMN });
         mockBarkatManager.getTickerAnalysis.mockRejectedValue(new Error('service down'));
 
         await paintManager.paint();
@@ -742,8 +742,8 @@ describe('PaintManager', () => {
     it('should render an unavailable trend badge when the top timeframe row is missing', async () => {
       const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
       try {
-        setTickerCategory([], { trend: TickerTrend.DOWNTREND, timeframe: TickerTimeframe.TMN });
-        mockBarkatManager.getTickerAnalysis.mockResolvedValue(analysisWith([[TickerTimeframe.SMN, 'uptrend']]));
+        setTickerCategory([], { trend: Trend.DOWNTREND, timeframe: TickerTimeframe.TMN });
+        mockBarkatManager.getTickerAnalysis.mockResolvedValue(analysisWith([[TickerTimeframe.SMN, Trend.UPTREND]]));
 
         await paintManager.paint();
         await flushTrendChecks();
@@ -773,10 +773,10 @@ describe('PaintManager', () => {
 
     it('should coexist with static tags and clear on a matching repaint', async () => {
       setTickerCategory([TickerTag.TIMEFRAME_PENDING, TickerTag.FNO], {
-        trend: TickerTrend.DOWNTREND,
+        trend: Trend.DOWNTREND,
         timeframe: TickerTimeframe.TMN,
       });
-      mockBarkatManager.getTickerAnalysis.mockResolvedValue(analysisWith([[TickerTimeframe.TMN, 'uptrend']]));
+      mockBarkatManager.getTickerAnalysis.mockResolvedValue(analysisWith([[TickerTimeframe.TMN, Trend.UPTREND]]));
 
       await paintManager.paint();
       await flushTrendChecks();
@@ -787,7 +787,7 @@ describe('PaintManager', () => {
       expect(trendBadges()[0].styles.get('background-color')).toBe('lime');
 
       setTickerCategory([TickerTag.TIMEFRAME_PENDING, TickerTag.FNO], {
-        trend: TickerTrend.UPTREND,
+        trend: Trend.UPTREND,
         timeframe: TickerTimeframe.TMN,
       });
       await paintManager.paintTickers(['NIFTY']);
@@ -805,7 +805,7 @@ describe('PaintManager', () => {
           resolveAnalysis = resolve;
         })
       );
-      setTickerCategory([], { trend: TickerTrend.DOWNTREND, timeframe: TickerTimeframe.TMN });
+      setTickerCategory([], { trend: Trend.DOWNTREND, timeframe: TickerTimeframe.TMN });
 
       await paintManager.paint();
 
@@ -813,7 +813,7 @@ describe('PaintManager', () => {
       expect(fixture.symbols.get('NIFTY')!.styles.get('color')).toBe('red');
       expect(trendBadges()).toHaveLength(0);
 
-      resolveAnalysis(analysisWith([[TickerTimeframe.TMN, 'uptrend']]));
+      resolveAnalysis(analysisWith([[TickerTimeframe.TMN, Trend.UPTREND]]));
       await flushTrendChecks();
 
       expect(trendBadges()).toHaveLength(1);
@@ -825,7 +825,7 @@ describe('PaintManager', () => {
       mockDomManager.getTickers.mockImplementation(
         (area: TickerArea) => new Set(area === TickerArea.SCREENER ? ['NIFTY'] : [])
       );
-      setTickerCategory([TickerTag.FNO], { trend: TickerTrend.DOWNTREND, timeframe: TickerTimeframe.TMN });
+      setTickerCategory([TickerTag.FNO], { trend: Trend.DOWNTREND, timeframe: TickerTimeframe.TMN });
 
       await paintManager.paint();
       await flushTrendChecks();

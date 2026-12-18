@@ -1,6 +1,6 @@
 import { WatchCategory } from './watch';
 import { FlagCategory } from './flag';
-import { TickerTrend } from './ticker';
+import { Trend } from './ticker';
 import { TopTimeframe } from './timeframe';
 
 /**
@@ -16,7 +16,7 @@ export enum TickerTag {
 
 /** Saved equity trend and its automatically derived top timeframe, used for trend comparison. */
 export interface TrendCheck {
-  readonly trend: TickerTrend;
+  readonly trend: Trend;
   readonly timeframe: TopTimeframe;
 }
 

@@ -2,7 +2,7 @@ import { TimeFrameManager, ITimeFrameManager } from '../../src/manager/barkat/ma
 import { ITickerManager } from '../../src/manager/barkat/market/ticker';
 import { IDomManager } from '../../src/manager/presentation/dom';
 import { IPublisher } from '../../src/manager/core/event_bus';
-import { Ticker, TickerType, TickerState, TickerTrend } from '../../src/models/barkat/market/ticker';
+import { Ticker, TickerType, TickerState, Trend } from '../../src/models/barkat/market/ticker';
 import { ApiError } from '../../src/models/shared/api_error';
 import { Constants } from '../../src/models/shared/constant';
 import { Notifier } from '../../src/util/notify';
@@ -37,7 +37,7 @@ describe('TimeFrameManager', () => {
       timeframes: [TickerTimeframe.TMN, TickerTimeframe.MN, TickerTimeframe.WK, TickerTimeframe.DL],
       type: TickerType.EQUITY,
       state: TickerState.WATCHED,
-      trend: TickerTrend.UPTREND,
+      trend: Trend.UPTREND,
       last_opened_at: '2024-01-01T00:00:00Z',
       is_fno: false,
       ...overrides,

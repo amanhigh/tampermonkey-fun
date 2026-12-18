@@ -3,17 +3,11 @@
 // (GET /tickers/{ticker}); the server contract is authoritative and policy
 // values are backend-owned and never recomputed here.
 
+import { Trend } from './ticker';
 import { TickerTimeframe } from './timeframe';
 
 /** Health verdict reported by the Barkat analysis policy. */
 export type BarkatStatus = 'pass' | 'warning' | 'fail';
-
-/**
- * Trend verdict reported by the Barkat analysis policy for one timeframe.
- * This is distinct from the record-level `TickerTrend` enum, which uses
- * `SIDEWAYS` rather than `consolidation`.
- */
-export type BarkatTrend = 'uptrend' | 'consolidation' | 'downtrend';
 
 /**
  * Timeframes eligible for analysis rows.
@@ -25,8 +19,8 @@ export type BarkatTimeframe = TickerTimeframe.SMN | TickerTimeframe.TMN | Ticker
 export interface BarkatTimeframeAnalysis {
   timeframe: BarkatTimeframe;
   status: BarkatStatus;
-  /** Current trend of this timeframe, as reported by the Barkat analysis policy. */
-  trend: BarkatTrend;
+  /** Current trend, using the shared record-level {@link Trend} values. */
+  trend: Trend;
 }
 
 /** Analysis payload (`data` of the success envelope). */

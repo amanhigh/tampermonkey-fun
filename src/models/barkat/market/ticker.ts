@@ -22,7 +22,7 @@ export enum TickerState {
 }
 
 /** Trend classification. */
-export enum TickerTrend {
+export enum Trend {
   UPTREND = 'UPTREND',
   SIDEWAYS = 'SIDEWAYS',
   DOWNTREND = 'DOWNTREND',
@@ -41,7 +41,7 @@ export class Ticker {
   timeframes: TickerTimeframe[] = [];
   type: TickerType = TickerType.EQUITY;
   state: TickerState = TickerState.WATCHED;
-  trend: TickerTrend = TickerTrend.SIDEWAYS;
+  trend: Trend = Trend.SIDEWAYS;
   last_opened_at: string = '';
   is_fno: boolean = false;
   created_at: string = '';
@@ -68,7 +68,7 @@ export interface CreateTickerRequest {
   timeframes: TickerTimeframe[];
   type: TickerType;
   state: TickerState;
-  trend: TickerTrend;
+  trend: Trend;
   last_opened_at: string;
   is_fno?: boolean;
 }
@@ -82,7 +82,7 @@ export interface TickerUpdateRequest {
   timeframes?: TickerTimeframe[];
   type?: TickerType;
   state?: TickerState;
-  trend?: TickerTrend;
+  trend?: Trend;
   is_fno?: boolean;
 }
 
@@ -97,7 +97,7 @@ export interface TickerQueryParams {
   exchange?: string;
   type?: TickerType;
   state?: TickerState;
-  trend?: TickerTrend;
+  trend?: Trend;
   'is-fno'?: boolean;
   'opened-after'?: string;
   'sort-by'?: string;

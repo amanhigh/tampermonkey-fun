@@ -1,6 +1,6 @@
 import { ITickerManager, TickerManager } from '../../src/manager/barkat/market/ticker';
 import { ITickerClient } from '../../src/client/kohan/ticker';
-import { TickerListResponse, Ticker, TickerType, TickerState, TickerTrend } from '../../src/models/barkat/market/ticker';
+import { TickerListResponse, Ticker, TickerType, TickerState, Trend } from '../../src/models/barkat/market/ticker';
 import { IPublisher } from '../../src/manager/core/event_bus';
 import { DomainEventType } from '../../src/models/barkat/domain_event';
 
@@ -19,7 +19,7 @@ function makeTickerListResponse(
         timeframes: [],
         type: TickerType.EQUITY,
         state: TickerState.WATCHED,
-        trend: TickerTrend.SIDEWAYS,
+        trend: Trend.SIDEWAYS,
         last_opened_at: '',
         is_fno: false,
         created_at: '',
