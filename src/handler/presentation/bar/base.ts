@@ -1,5 +1,5 @@
 import { IDomainEventConsumer, ISubscriber } from '../../../manager/core/event_bus';
-import { DomainEventType } from '../../../models/barkat/domain_event';
+import { DomainEvent, DomainEventType } from '../../../models/barkat/domain_event';
 import {
   BAR_CLASS,
   BAR_INDICATOR_BADGE_CLASS,
@@ -54,7 +54,11 @@ const INDICATORS_UNAVAILABLE_LABEL = 'Indicators unavailable';
  * 4. **`onLeftClick(event)`** — defaults to `toggle()`; overrides replace unless `super` is called.
  * 5. **`onRightClick(event, data)`** / **`onPaint($root, data)`** — protected hooks.
  * 6. **`refresh()`** — latest-request-wins: increments revision, clears root (empty bars stay
- *    hidden via CSS) with indicators `READY`, awaits `loadData()`, then — when the revision is
+ *    hidden via CSS) with indicators `READY` — unless the bar opts into
+ *    {@link BaseBar.retainContentOnRefresh} and already has data, in which case the previous
+ *    root content stays visible while data is awaited (`loadData()` errors still
+ *    propagate, leaving that retained content untouched; event-driven refreshes load via
+ *    {@link BaseBar.loadDataForEvent}, which defaults to {@link BaseBar.loadData}) — then when the revision is
  *    still current — resolves data-dependent eligibility through
  *    {@link BaseBar.shouldLoadIndicators}, marks `LOADING` only for eligible data *before* the
  *    mandatory paint, paints mandatory content, and awaits `loadIndicators()` for eligible data
@@ -242,20 +246,32 @@ export abstract class BaseBar<TData> implements IBaseBar {
 
   /** @inheritdoc */
   public async refresh(): Promise<void> {
+    return this.refreshInternal();
+  }
+
+  /** Refresh body; `event` (from {@link registerEvents}) enables {@link loadDataForEvent}. */
+  // eslint-disable-next-line complexity -- inlined event dispatch keeps the refresh flow in one place; extracting it would reintroduce the removed indirection
+  private async refreshInternal(event?: DomainEvent): Promise<void> {
     const revision = ++this.loadRevision;
 
     // Drop the previous indicator overlay so stale decorations never repaint
     this.indicators = [];
     this.indicatorState = BarIndicatorState.READY;
 
-    // Clear first: an empty bar stays hidden via CSS until mandatory data lands
-    const $root = $(`#${this.barId}`);
-    if ($root.length > 0) {
-      $root.html('');
+    if (!this.retainContentOnRefresh || this.currentData === undefined) {
+      const $root = $(`#${this.barId}`);
+      if ($root.length > 0) {
+        $root.html('');
+      }
     }
 
-    // Mandatory data: errors propagate and leave the bar empty (hidden)
-    const data = await this.loadData();
+    // Mandatory data: errors propagate
+    let data: TData;
+    if (event !== undefined) {
+      data = await this.loadDataForEvent(event);
+    } else {
+      data = await this.loadData();
+    }
     if (revision !== this.loadRevision) {
       return;
     }
@@ -299,8 +315,8 @@ export abstract class BaseBar<TData> implements IBaseBar {
   public registerEvents(subscriber: ISubscriber): void {
     const events = this.refreshEvents;
     if (events.length > 0) {
-      subscriber.subscribeMany([...events], async () => {
-        await this.refresh();
+      subscriber.subscribeMany([...events], async (event) => {
+        await this.refreshInternal(event);
       });
     }
   }
@@ -319,6 +335,16 @@ export abstract class BaseBar<TData> implements IBaseBar {
    * @returns The loaded data.
    */
   protected abstract loadData(): Promise<TData>;
+
+  /**
+   * Event-targeted data hook; the default delegates to {@link loadData}.
+   *
+   * @param _event The domain event that triggered the refresh.
+   */
+  protected async loadDataForEvent(_event: DomainEvent): Promise<TData> {
+    const result: TData = await this.loadData();
+    return result;
+  }
 
   /**
    * Render compact (collapsed) HTML for the given data.
@@ -398,6 +424,11 @@ export abstract class BaseBar<TData> implements IBaseBar {
   }
 
   // ── Protected hooks ──
+
+  /** Whether {@link refresh} retains current root content while reloading; see lifecycle step 6 on {@link IBaseBar}. */
+  protected get retainContentOnRefresh(): boolean {
+    return false;
+  }
 
   /**
    * Post-paint hook, called last on every paint — after handlers are bound on a

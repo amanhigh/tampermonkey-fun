@@ -5,7 +5,7 @@ import { ILifecycleManager } from '../../../manager/barkat/workflow/lifecycle';
 import { IStyleManager } from '../../../manager/presentation/style';
 import { IAlertTickerHandler } from '../alert/alert_ticker';
 import { TickerTimeframe, TMN_SEQUENCE, SMN_SEQUENCE } from '../../../models/barkat/market/timeframe';
-import { TickerType, TickerState, TickerTrend } from '../../../models/barkat/market/ticker';
+import { TickerType, TickerState, Trend } from '../../../models/barkat/market/ticker';
 
 /**
  * Interface for managing ticker operations
@@ -90,7 +90,7 @@ export class TickerHandler implements ITickerHandler {
         timeframes,
         type: TickerType.EQUITY,
         state: TickerState.WATCHED,
-        trend: TickerTrend.SIDEWAYS,
+        trend: Trend.SIDEWAYS,
         last_opened_at: new Date().toISOString(),
       });
       Notifier.success(`⏺ Started tracking ${ticker}`);

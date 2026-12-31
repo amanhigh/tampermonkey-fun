@@ -2,7 +2,7 @@ import {
   WatchClassifier,
   FlagClassifier,
 } from '../../src/manager/barkat/market/classification';
-import { Ticker, TickerType, TickerState, TickerTrend } from '../../src/models/barkat/market/ticker';
+import { Ticker, TickerType, TickerState, Trend } from '../../src/models/barkat/market/ticker';
 import { TickerTimeframe } from '../../src/models/barkat/market/timeframe';
 import { WatchCategoryId } from '../../src/models/barkat/market/watch';
 import { FlagCategoryId } from '../../src/models/barkat/market/flag';
@@ -19,7 +19,7 @@ describe('WatchClassifier.findByTicker', () => {
         timeframes: [TickerTimeframe.MN, TickerTimeframe.WK, TickerTimeframe.DL],
       type: TickerType.EQUITY,
       state: TickerState.WATCHED,
-      trend: TickerTrend.SIDEWAYS,
+      trend: Trend.SIDEWAYS,
       ...overrides,
     });
   }
@@ -298,7 +298,7 @@ describe('FlagClassifier.findByTicker', () => {
       timeframes: [],
       type: TickerType.EQUITY,
       state: TickerState.WATCHED,
-      trend: TickerTrend.SIDEWAYS,
+      trend: Trend.SIDEWAYS,
       ...overrides,
     });
   }
@@ -360,7 +360,7 @@ describe('FlagClassifier.findByTicker', () => {
   it('resolves UPTREND for UPTREND trend', () => {
     const ticker = makeFlagTicker({
       ticker: 'BULL',
-      trend: TickerTrend.UPTREND,
+      trend: Trend.UPTREND,
     });
 
     expect(FlagClassifier.findByTicker(ticker)?.id).toBe(FlagCategoryId.UPTREND);
@@ -369,7 +369,7 @@ describe('FlagClassifier.findByTicker', () => {
   it('resolves SIDEWAYS for SIDEWAYS trend', () => {
     const ticker = makeFlagTicker({
       ticker: 'RANGE',
-      trend: TickerTrend.SIDEWAYS,
+      trend: Trend.SIDEWAYS,
     });
 
     expect(FlagClassifier.findByTicker(ticker)?.id).toBe(FlagCategoryId.SIDEWAYS);
@@ -378,7 +378,7 @@ describe('FlagClassifier.findByTicker', () => {
   it('resolves DOWNTREND for DOWNTREND trend', () => {
     const ticker = makeFlagTicker({
       ticker: 'BEAR',
-      trend: TickerTrend.DOWNTREND,
+      trend: Trend.DOWNTREND,
     });
 
     expect(FlagClassifier.findByTicker(ticker)?.id).toBe(FlagCategoryId.DOWNTREND);
@@ -399,7 +399,7 @@ describe('FlagClassifier.findByTicker', () => {
     const ticker = makeFlagTicker({
       ticker: 'BTC',
       type: TickerType.CRYPTO,
-      trend: TickerTrend.UPTREND,
+      trend: Trend.UPTREND,
     });
 
     // Highest priority that matches is CRYPTO (not UPTREND)
@@ -410,7 +410,7 @@ describe('FlagClassifier.findByTicker', () => {
     const ticker = makeFlagTicker({
       ticker: 'NIFTY',
       type: TickerType.INDEX,
-      trend: TickerTrend.UPTREND,
+      trend: Trend.UPTREND,
     });
 
     // INDEX is higher priority than UPTREND
@@ -421,7 +421,7 @@ describe('FlagClassifier.findByTicker', () => {
     const ticker = makeFlagTicker({
       ticker: 'XAUUSD',
       type: TickerType.INDEX,
-      trend: TickerTrend.SIDEWAYS,
+      trend: Trend.SIDEWAYS,
     });
 
     expect(FlagClassifier.findByTicker(ticker)?.id).toBe(FlagCategoryId.GOLD_INDEX);

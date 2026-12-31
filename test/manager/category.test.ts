@@ -1,7 +1,7 @@
 import { CategoryManager, ICategoryManager } from '../../src/manager/barkat/market/category';
 import { ITickerManager } from '../../src/manager/barkat/market/ticker';
 import { IJournalManager } from '../../src/manager/barkat/workflow/journal';
-import { Ticker, TickerType, TickerState, TickerTrend } from '../../src/models/barkat/market/ticker';
+import { Ticker, TickerType, TickerState, Trend } from '../../src/models/barkat/market/ticker';
 import { TickerTimeframe } from '../../src/models/barkat/market/timeframe';
 import { WatchCategoryId } from '../../src/models/barkat/market/watch';
 import { TickerTag } from '../../src/models/barkat/market/category';
@@ -35,7 +35,7 @@ describe('CategoryManager', () => {
       timeframes: [TickerTimeframe.MN, TickerTimeframe.WK, TickerTimeframe.DL],
       type: TickerType.EQUITY,
       state: TickerState.WATCHED,
-      trend: TickerTrend.SIDEWAYS,
+      trend: Trend.SIDEWAYS,
     };
     return new Ticker({ ...defaults, ...overrides });
   }
@@ -304,7 +304,7 @@ describe('CategoryManager', () => {
     it('should return SIDEWAYS flag for SIDEWAYS trend ticker', async () => {
       mockJournalManager.listJournals.mockResolvedValue([]);
       mockTickerManager.getTicker.mockResolvedValue(
-        makeTicker({ ticker: 'SIDE_A', trend: TickerTrend.SIDEWAYS })
+        makeTicker({ ticker: 'SIDE_A', trend: Trend.SIDEWAYS })
       );
 
       const result = await categoryManager.getTickerCategory('SIDE_A');
@@ -324,7 +324,7 @@ describe('CategoryManager', () => {
     it('should return both watch and flag categories from a single lookup', async () => {
       mockJournalManager.listJournals.mockResolvedValue([]);
       mockTickerManager.getTicker.mockResolvedValue(
-        makeTicker({ ticker: 'BOTH', state: TickerState.READY, trend: TickerTrend.UPTREND, is_fno: true })
+        makeTicker({ ticker: 'BOTH', state: TickerState.READY, trend: Trend.UPTREND, is_fno: true })
       );
 
       const result = await categoryManager.getTickerCategory('BOTH');
@@ -342,7 +342,7 @@ describe('CategoryManager', () => {
     it('should return flag even when watch is undefined', async () => {
       mockJournalManager.listJournals.mockResolvedValue([]);
       mockTickerManager.getTicker.mockResolvedValue(
-        makeTicker({ ticker: 'FLAG_ONLY', trend: TickerTrend.UPTREND, type: TickerType.EQUITY, state: TickerState.WATCHED, timeframes: [TickerTimeframe.MN, TickerTimeframe.WK, TickerTimeframe.DL] })
+        makeTicker({ ticker: 'FLAG_ONLY', trend: Trend.UPTREND, type: TickerType.EQUITY, state: TickerState.WATCHED, timeframes: [TickerTimeframe.MN, TickerTimeframe.WK, TickerTimeframe.DL] })
       );
 
       const result = await categoryManager.getTickerCategory('FLAG_ONLY');
@@ -502,6 +502,59 @@ describe('CategoryManager', () => {
       expect(second.tags).toEqual(expectedAfter);
       expect(mockTickerManager.getTicker).toHaveBeenCalledTimes(2);
     });
+
+    // ── TrendCheck tests ──
+
+    it.each([
+      {
+        label: 'equity with DL saved',
+        trend: Trend.UPTREND,
+        timeframes: [TickerTimeframe.MN, TickerTimeframe.WK, TickerTimeframe.DL],
+        expectedTimeframe: TickerTimeframe.TMN,
+      },
+      {
+        label: 'equity with WK but no DL saved',
+        trend: Trend.DOWNTREND,
+        timeframes: [TickerTimeframe.MN, TickerTimeframe.WK],
+        expectedTimeframe: TickerTimeframe.SMN,
+      },
+      {
+        label: 'equity with SMN/TMN/MN saved',
+        trend: Trend.SIDEWAYS,
+        timeframes: [TickerTimeframe.SMN, TickerTimeframe.TMN, TickerTimeframe.MN],
+        expectedTimeframe: TickerTimeframe.SMN,
+      },
+    ])('should return trendCheck when $label', async ({ trend, timeframes, expectedTimeframe }) => {
+      mockJournalManager.listJournals.mockResolvedValue([]);
+      mockTickerManager.getTicker.mockResolvedValue(
+        makeTicker({ ticker: 'TC_EQUITY', trend, timeframes: timeframes as TickerTimeframe[] })
+      );
+
+      const result = await categoryManager.getTickerCategory('TC_EQUITY');
+
+      expect(result.trendCheck).toEqual({ trend, timeframe: expectedTimeframe });
+    });
+
+    it.each([
+      { type: TickerType.CRYPTO, ticker: 'TC_CRYPTO' },
+      { type: TickerType.INDEX, ticker: 'TC_INDEX' },
+    ])('should not return trendCheck for non-equity $type with a valid trend', async ({ type, ticker }) => {
+      mockJournalManager.listJournals.mockResolvedValue([]);
+      mockTickerManager.getTicker.mockResolvedValue(makeTicker({ ticker, type, trend: Trend.UPTREND }));
+
+      const result = await categoryManager.getTickerCategory(ticker);
+
+      expect(result.trendCheck).toBeUndefined();
+    });
+
+    it('should not return trendCheck for equity with missing trend', async () => {
+      mockJournalManager.listJournals.mockResolvedValue([]);
+      mockTickerManager.getTicker.mockResolvedValue(makeTicker({ ticker: 'TC_NOTREND', trend: undefined }));
+
+      const result = await categoryManager.getTickerCategory('TC_NOTREND');
+
+      expect(result.trendCheck).toBeUndefined();
+    });
   });
 
   // ── recordWatchCategory ──
@@ -613,13 +666,13 @@ describe('CategoryManager', () => {
     it('should call updateTicker for SIDEWAYS', async () => {
       await categoryManager.recordFlagCategory(FlagCategoryId.SIDEWAYS, ['TEST']);
 
-      expect(mockTickerManager.updateTicker).toHaveBeenCalledWith('TEST', { trend: TickerTrend.SIDEWAYS, type: TickerType.EQUITY, state: TickerState.WATCHED });
+      expect(mockTickerManager.updateTicker).toHaveBeenCalledWith('TEST', { trend: Trend.SIDEWAYS, type: TickerType.EQUITY, state: TickerState.WATCHED });
     });
 
     it('should call updateTicker for DOWNTREND', async () => {
       await categoryManager.recordFlagCategory(FlagCategoryId.DOWNTREND, ['TEST']);
 
-      expect(mockTickerManager.updateTicker).toHaveBeenCalledWith('TEST', { trend: TickerTrend.DOWNTREND, type: TickerType.EQUITY, state: TickerState.WATCHED });
+      expect(mockTickerManager.updateTicker).toHaveBeenCalledWith('TEST', { trend: Trend.DOWNTREND, type: TickerType.EQUITY, state: TickerState.WATCHED });
     });
 
     it('should call updateTicker for CRYPTO', async () => {
@@ -631,7 +684,7 @@ describe('CategoryManager', () => {
     it('should call updateTicker for UPTREND', async () => {
       await categoryManager.recordFlagCategory(FlagCategoryId.UPTREND, ['TEST']);
 
-      expect(mockTickerManager.updateTicker).toHaveBeenCalledWith('TEST', { trend: TickerTrend.UPTREND, type: TickerType.EQUITY, state: TickerState.WATCHED });
+      expect(mockTickerManager.updateTicker).toHaveBeenCalledWith('TEST', { trend: Trend.UPTREND, type: TickerType.EQUITY, state: TickerState.WATCHED });
     });
 
     it('should call updateTicker for INDEX', async () => {
@@ -650,7 +703,7 @@ describe('CategoryManager', () => {
       // Prime: cache knows SIDEWAYS
       mockJournalManager.listJournals.mockResolvedValue([]);
       mockTickerManager.getTicker.mockResolvedValue(
-        makeTicker({ ticker: 'TICKER_A', trend: TickerTrend.SIDEWAYS })
+        makeTicker({ ticker: 'TICKER_A', trend: Trend.SIDEWAYS })
       );
       await categoryManager.getTickerCategory('TICKER_A');
       expect(mockTickerManager.getTicker).toHaveBeenCalledTimes(1);
@@ -663,7 +716,7 @@ describe('CategoryManager', () => {
 
       // Cache was evicted — next lookup refetches backend
       mockTickerManager.getTicker.mockResolvedValue(
-        makeTicker({ ticker: 'TICKER_A', trend: TickerTrend.DOWNTREND })
+        makeTicker({ ticker: 'TICKER_A', trend: Trend.DOWNTREND })
       );
       const result = await categoryManager.getTickerCategory('TICKER_A');
       expect(result.flag?.id).toBe(FlagCategoryId.DOWNTREND);
@@ -674,7 +727,7 @@ describe('CategoryManager', () => {
       // Populate: cache has SIDEWAYS
       mockJournalManager.listJournals.mockResolvedValue([]);
       mockTickerManager.getTicker.mockResolvedValue(
-        makeTicker({ ticker: 'TICKER_A', trend: TickerTrend.SIDEWAYS })
+        makeTicker({ ticker: 'TICKER_A', trend: Trend.SIDEWAYS })
       );
       await categoryManager.getTickerCategory('TICKER_A');
       expect(mockTickerManager.getTicker).toHaveBeenCalledTimes(1);
@@ -691,7 +744,7 @@ describe('CategoryManager', () => {
 
       // Next lookup re-fetches from backend (cache was evicted)
       mockTickerManager.getTicker.mockResolvedValue(
-        makeTicker({ ticker: 'TICKER_A', trend: TickerTrend.SIDEWAYS })
+        makeTicker({ ticker: 'TICKER_A', trend: Trend.SIDEWAYS })
       );
       const result = await categoryManager.getTickerCategory('TICKER_A');
       // Falls back to pre-update backend data (SIDEWAYS, not DOWNTREND)
@@ -718,7 +771,7 @@ describe('CategoryManager', () => {
 
       // After UPTREND update, backend would set type=EQUITY, trend=UPTREND
       mockTickerManager.getTicker.mockResolvedValue(
-        makeTicker({ ticker: 'IND_X', type: TickerType.EQUITY, trend: TickerTrend.UPTREND })
+        makeTicker({ ticker: 'IND_X', type: TickerType.EQUITY, trend: Trend.UPTREND })
       );
 
       await categoryManager.recordFlagCategory(FlagCategoryId.UPTREND, ['IND_X']);

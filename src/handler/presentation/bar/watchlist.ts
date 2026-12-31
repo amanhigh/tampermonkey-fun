@@ -3,7 +3,7 @@ import { BarId, BarStatus } from '../../../models/presentation/bar';
 import { BucketSummary, ALL_WATCH_CATEGORIES, WatchCategoryId } from '../../../models/barkat/market/watch';
 import { IPaintManager } from '../../../manager/presentation/paint';
 import { IFilterManager } from '../../../manager/presentation/filter';
-import { DomainEventType } from '../../../models/barkat/domain_event';
+import { DomainEvent, DomainEventType } from '../../../models/barkat/domain_event';
 
 /** jQuery `event.which` code for the primary (left) mouse button. */
 const LEFT_MOUSE_BUTTON = 1;
@@ -42,6 +42,14 @@ export class WatchlistBar extends BaseBar<BucketSummary> implements IWatchlistBa
   private readonly chipEventNs = 'bar-watchlist';
 
   /**
+   * Tickers targeted by the in-flight event refresh: set by {@link loadDataForEvent}, cleared by
+   * {@link loadData} on the full path and after consumption in {@link onPaint}. Race-safe because the
+   * revision-gated paint runs synchronously after the load resolves, so stale refreshes return before
+   * paint and never consume a newer refresh's pending tickers.
+   */
+  private pendingFilterTickers: readonly string[] | undefined;
+
+  /**
    * @param paintManager Provides bucket summary data via {@link IPaintManager.summarizeBuckets}.
    * @param filterManager Receives symbol and flag filter operations.
    */
@@ -66,9 +74,31 @@ export class WatchlistBar extends BaseBar<BucketSummary> implements IWatchlistBa
     ];
   }
 
+  /** Retain the chip bar content while bucket data refreshes. */
+  protected override get retainContentOnRefresh(): boolean {
+    return true;
+  }
+
   /** @inheritdoc */
   protected async loadData(): Promise<BucketSummary> {
+    this.pendingFilterTickers = undefined;
     return this.paintManager.summarizeBuckets();
+  }
+
+  /** Targeted loads for single-ticker-ish events; all other events fall back to {@link loadData}. */
+  protected override async loadDataForEvent(event: DomainEvent): Promise<BucketSummary> {
+    const tickers =
+      event.type === DomainEventType.TICKER_CATEGORY_CHANGED
+        ? event.tickers
+        : event.type === DomainEventType.TICKER_TIMEFRAMES_CHANGED ||
+            event.type === DomainEventType.TICKER_METADATA_CHANGED
+          ? [event.ticker]
+          : undefined;
+    if (tickers === undefined) {
+      return this.loadData();
+    }
+    this.pendingFilterTickers = tickers;
+    return this.paintManager.summarizeBuckets(tickers);
   }
 
   /**
@@ -141,7 +171,8 @@ export class WatchlistBar extends BaseBar<BucketSummary> implements IWatchlistBa
 
   /**
    * Bind delegated mousedown and contextmenu handlers on the chip selector,
-   * then reapply filters so the active filter chain survives summary repaint.
+   * then reapply filters (targeted when pending tickers are present, full otherwise)
+   * so the active filter chain survives summary repaint.
    *
    * Left mousedown → {@link IFilterManager.applySymbolFilter} (ctrl adds additively).
    * Middle mousedown → {@link IFilterManager.applyGlobalFlagFilter} (direct/global flag filter).
@@ -186,7 +217,8 @@ export class WatchlistBar extends BaseBar<BucketSummary> implements IWatchlistBa
         this.filterManager.applyFlagFilter(color);
       });
 
-    this.filterManager.reapplyFilters();
+    this.filterManager.reapplyFilters(this.pendingFilterTickers);
+    this.pendingFilterTickers = undefined;
   }
 
   /** Render a category label/count chip shared by compact and detail output. */

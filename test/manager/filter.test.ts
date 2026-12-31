@@ -11,12 +11,38 @@ interface RecordedOp {
 
 let ops: RecordedOp[] = [];
 
+/** One fixture symbol element served to targeted `reapplyFilters(tickers)` queries. */
+interface SymbolFixture {
+  ticker: string;
+  area: TickerArea;
+  style: string;
+  flagColor?: string;
+  textContent: string;
+  innerHTML: string;
+  getAttribute(name: string): string | null;
+}
+
+let symbolFixtures: SymbolFixture[] = [];
+
+/** Register one fixture symbol (and its row) for targeted reapply queries. */
+function addSymbolFixture(area: TickerArea, ticker: string, style: string, flagColor?: string): void {
+  symbolFixtures.push({
+    ticker,
+    area,
+    style,
+    flagColor,
+    textContent: ticker,
+    innerHTML: '',
+    getAttribute: (name: string) => (name === 'style' ? style : null),
+  });
+}
+
 /**
  * Build a chainable jQuery stub recording every selector operation.
  * `.not(...)` returns a separate stub so narrowing `.not(...).hide()` is
  * distinguishable from the `hideAllItems()` hide call.
  */
-function createChain(selector: string): any {
+function createChain(selector: string, elements: SymbolFixture[] = []): any {
   const record = (op: string, args?: unknown[]): void => {
     ops.push({ selector, op, args });
   };
@@ -29,6 +55,30 @@ function createChain(selector: string): any {
   };
 
   const chain: any = {
+    length: elements.length,
+    filter: jest.fn((predicate: (index: number, el: SymbolFixture) => boolean) => {
+      record('filter');
+      return createChain(
+        selector,
+        elements.filter((el, index) => predicate(index, el))
+      );
+    }),
+    each: jest.fn((callback: (index: number, el: SymbolFixture) => void) => {
+      record('each');
+      elements.forEach((el, index) => callback(index, el));
+      return chain;
+    }),
+    closest: jest.fn((inner: string) => {
+      record('closest', [inner]);
+      const [el] = elements;
+      return createChain(`row:${el.area.id}:${el.ticker}`, elements);
+    }),
+    find: jest.fn((inner: string) => {
+      record('find', [inner]);
+      const color = /\[style\*='color: ([^']+)'\]/.exec(inner)?.[1];
+      const matched = color === undefined ? elements : elements.filter((el) => el.flagColor === color);
+      return createChain(inner, matched);
+    }),
     css: jest.fn((...args: unknown[]) => {
       record('css', args);
       return chain;
@@ -54,7 +104,16 @@ function createChain(selector: string): any {
   return chain;
 }
 
-const mockJQuery = jest.fn((selector: string) => createChain(selector));
+const mockJQuery = jest.fn((target: string | SymbolFixture) => {
+  if (typeof target === 'string') {
+    const area = [TickerArea.WATCHLIST, TickerArea.SCREENER].find(
+      (candidate) => candidate.getSymbolSelector(TickerVisibility.ALL) === target
+    );
+    const elements = area ? symbolFixtures.filter((fixture) => fixture.area === area) : [];
+    return createChain(target, elements);
+  }
+  return createChain(`element:${target.ticker}`, [target]);
+});
 (global as any).$ = mockJQuery;
 
 /** Symbol selector expected by the symbol filter for one area. */
@@ -91,11 +150,20 @@ const showHiddenOps = (area: TickerArea): RecordedOp[] =>
 /** All selector/argument strings passed to jQuery sub-queries. */
 const queryArgs = (): unknown[] => ops.flatMap((entry) => entry.args ?? []);
 
+/** Targeted row operations recorded for one ticker in one area. */
+const rowOps = (area: TickerArea, ticker: string, op: string): RecordedOp[] =>
+  ops.filter((entry) => entry.op === op && entry.selector === `row:${area.id}:${ticker}`);
+
+/** Any operation recorded directly on the global row selectors. */
+const globalLineOps = (): RecordedOp[] =>
+  ops.filter((entry) => entry.selector === TickerArea.WATCHLIST.line || entry.selector === TickerArea.SCREENER.line);
+
 describe('FilterManager', () => {
   let filterManager: IFilterManager;
 
   beforeEach(() => {
     ops = [];
+    symbolFixtures = [];
     jest.clearAllMocks();
     filterManager = new FilterManager();
   });
@@ -259,6 +327,80 @@ describe('FilterManager', () => {
       expect(queryArgs()).toContain(symbolSelector(TickerArea.WATCHLIST, 'orange'));
       expect(narrowingOps()).toHaveLength(2);
       expect(narrowingOps()[0].args).toEqual([`:has(${flagSelector(TickerArea.WATCHLIST, 'blue')})`]);
+    });
+
+    it('should re-evaluate only the listed tickers against an active symbol filter', () => {
+      filterManager.applySymbolFilter('orange', false);
+
+      addSymbolFixture(TickerArea.WATCHLIST, 'AAA', 'color: orange;');
+      addSymbolFixture(TickerArea.WATCHLIST, 'BBB', 'color: green;');
+      addSymbolFixture(TickerArea.WATCHLIST, 'CCC', 'color: orange;');
+      addSymbolFixture(TickerArea.SCREENER, 'AAA', 'color: orange;');
+
+      ops = [];
+      filterManager.reapplyFilters(['AAA', 'BBB', 'AAA']);
+
+      // Matching listed tickers are shown (deduped) in both areas, non-matching listed ones hidden
+      expect(rowOps(TickerArea.WATCHLIST, 'AAA', 'show')).toHaveLength(1);
+      expect(rowOps(TickerArea.WATCHLIST, 'AAA', 'hide')).toHaveLength(0);
+      expect(rowOps(TickerArea.SCREENER, 'AAA', 'show')).toHaveLength(1);
+      expect(rowOps(TickerArea.WATCHLIST, 'BBB', 'show')).toHaveLength(0);
+      expect(rowOps(TickerArea.WATCHLIST, 'BBB', 'hide')).toHaveLength(1);
+
+      // A non-listed ticker row receives no show/hide, and no global selector work ran
+      expect(rowOps(TickerArea.WATCHLIST, 'CCC', 'show')).toHaveLength(0);
+      expect(rowOps(TickerArea.WATCHLIST, 'CCC', 'hide')).toHaveLength(0);
+      expect(globalLineOps()).toHaveLength(0);
+      expect(hideAllOps()).toHaveLength(0);
+      expect(showHiddenOps(TickerArea.WATCHLIST)).toHaveLength(0);
+      expect(showHiddenOps(TickerArea.SCREENER)).toHaveLength(0);
+      expect(narrowingOps()).toHaveLength(0);
+    });
+
+    it('should hide a targeted row whose symbol matches but whose flag does not narrow-match', () => {
+      filterManager.applySymbolFilter('orange', false);
+      filterManager.applyFlagFilter('blue');
+
+      addSymbolFixture(TickerArea.WATCHLIST, 'AAA', 'color: orange;', 'blue');
+      addSymbolFixture(TickerArea.WATCHLIST, 'BBB', 'color: orange;', 'red');
+
+      ops = [];
+      filterManager.reapplyFilters(['AAA', 'BBB']);
+
+      expect(rowOps(TickerArea.WATCHLIST, 'AAA', 'show')).toHaveLength(1);
+      expect(rowOps(TickerArea.WATCHLIST, 'AAA', 'hide')).toHaveLength(0);
+      expect(rowOps(TickerArea.WATCHLIST, 'BBB', 'show')).toHaveLength(0);
+      expect(rowOps(TickerArea.WATCHLIST, 'BBB', 'hide')).toHaveLength(1);
+      expect(globalLineOps()).toHaveLength(0);
+      expect(narrowingOps()).toHaveLength(0);
+    });
+
+    it('should re-evaluate only the listed tickers against an active flag filter', () => {
+      filterManager.applyGlobalFlagFilter('orange');
+
+      addSymbolFixture(TickerArea.WATCHLIST, 'AAA', 'color: green;', 'orange');
+      addSymbolFixture(TickerArea.WATCHLIST, 'BBB', 'color: green;', 'blue');
+
+      ops = [];
+      filterManager.reapplyFilters(['AAA', 'BBB']);
+
+      expect(rowOps(TickerArea.WATCHLIST, 'AAA', 'show')).toHaveLength(1);
+      expect(rowOps(TickerArea.WATCHLIST, 'AAA', 'hide')).toHaveLength(0);
+      expect(rowOps(TickerArea.WATCHLIST, 'BBB', 'show')).toHaveLength(0);
+      expect(rowOps(TickerArea.WATCHLIST, 'BBB', 'hide')).toHaveLength(1);
+      expect(globalLineOps()).toHaveLength(0);
+    });
+
+    it('should perform a full reapply when called with an empty ticker list', () => {
+      filterManager.applySymbolFilter('orange', false);
+      filterManager.applyFlagFilter('blue');
+
+      ops = [];
+      filterManager.reapplyFilters([]);
+
+      expect(hideAllOps()).toHaveLength(2);
+      expect(queryArgs()).toContain(symbolSelector(TickerArea.WATCHLIST, 'orange'));
+      expect(narrowingOps()).toHaveLength(2);
     });
   });
 });

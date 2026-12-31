@@ -1,4 +1,4 @@
-import { TickerUpdateRequest, TickerType, TickerState, TickerTrend } from './ticker';
+import { TickerUpdateRequest, TickerType, TickerState, Trend } from './ticker';
 
 /**
  * Category identifier enum for flag classification.
@@ -51,13 +51,13 @@ export const ALL_FLAG_CATEGORIES: readonly FlagCategory[] = [
     id: FlagCategoryId.SIDEWAYS,
     color: 'orange',
     label: 'Sideways / Consolidation',
-    update: { trend: TickerTrend.SIDEWAYS, type: TickerType.EQUITY, state: TickerState.WATCHED },
+    update: { trend: Trend.SIDEWAYS, type: TickerType.EQUITY, state: TickerState.WATCHED },
   },
   {
     id: FlagCategoryId.DOWNTREND,
     color: 'red',
     label: 'Downtrend / Shorts',
-    update: { trend: TickerTrend.DOWNTREND, type: TickerType.EQUITY, state: TickerState.WATCHED },
+    update: { trend: Trend.DOWNTREND, type: TickerType.EQUITY, state: TickerState.WATCHED },
   },
   {
     id: FlagCategoryId.CRYPTO,
@@ -69,7 +69,7 @@ export const ALL_FLAG_CATEGORIES: readonly FlagCategory[] = [
     id: FlagCategoryId.UPTREND,
     color: 'lime',
     label: 'Uptrend / Longs',
-    update: { trend: TickerTrend.UPTREND, type: TickerType.EQUITY, state: TickerState.WATCHED },
+    update: { trend: Trend.UPTREND, type: TickerType.EQUITY, state: TickerState.WATCHED },
   },
   {
     id: FlagCategoryId.INDEX,

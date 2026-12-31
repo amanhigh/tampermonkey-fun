@@ -3,6 +3,7 @@ import { ApiError } from '../../src/models/shared/api_error';
 import { TickerTimeframe } from '../../src/models/barkat/market/timeframe';
 import { BarkatClient, IBarkatClient } from '../../src/client/barkat';
 import { BarkatTickerAnalysis } from '../../src/models/barkat/market/analysis';
+import { Trend } from '../../src/models/barkat/market/ticker';
 
 // Mock the BaseClient's makeRequest method
 jest.mock('../../src/client/base', () => {
@@ -32,10 +33,10 @@ function buildEnvelope(ticker: string = 'INTC'): { status: 'success'; data: Bark
     data: {
       ticker,
       timeframes: [
-        { timeframe: TickerTimeframe.SMN, status: 'warning', trend: 'uptrend' },
-        { timeframe: TickerTimeframe.TMN, status: 'pass', trend: 'consolidation' },
-        { timeframe: TickerTimeframe.MN, status: 'fail', trend: 'downtrend' },
-        { timeframe: TickerTimeframe.WK, status: 'pass', trend: 'consolidation' },
+        { timeframe: TickerTimeframe.SMN, status: 'warning', trend: Trend.UPTREND },
+        { timeframe: TickerTimeframe.TMN, status: 'pass', trend: Trend.SIDEWAYS },
+        { timeframe: TickerTimeframe.MN, status: 'fail', trend: Trend.DOWNTREND },
+        { timeframe: TickerTimeframe.WK, status: 'pass', trend: Trend.SIDEWAYS },
       ],
     },
   };

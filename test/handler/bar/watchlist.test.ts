@@ -19,6 +19,8 @@
  *  - Chip mousedown/contextmenu delegate symbol/flag actions, ignore right-button mousedown,
  *    and call stopPropagation
  *  - Outer toggle/chevron behavior covered without requiring nested buttons
+ *  - Refresh retains previous content while reloading once data exists
+ *  - Category/timeframes/metadata events refresh targeted tickers only; other refresh events are full
  *
  * Assumptions:
  *  - WatchlistBar extends BaseBar<BucketSummary> (expandable, renderDetails returns string)
@@ -135,6 +137,16 @@ function getContextMenuHandler(): ((event: any) => void) | undefined {
     (c: any[]) => typeof c[0] === 'string' && c[0].startsWith('contextmenu') && c[1] === CHIP_SELECTOR
   );
   return call?.[2] as ((event: any) => void) | undefined;
+}
+
+/** Capture the single subscribeMany refresh handler registered by `bar`. */
+function captureRefreshHandler(bar: WatchlistBar): (event: any) => Promise<void> {
+  const mockSubscriber = {
+    subscribe: jest.fn(),
+    subscribeMany: jest.fn(),
+  };
+  bar.registerEvents(mockSubscriber as any);
+  return mockSubscriber.subscribeMany.mock.calls[0][1] as (event: any) => Promise<void>;
 }
 
 function invokeToggleHandler(): void {
@@ -278,6 +290,33 @@ describe('WatchlistBar', () => {
 
       expect(mockPaintManager.summarizeBuckets).toHaveBeenCalledTimes(1);
     });
+
+    it('should retain previous content while a subsequent refresh is pending', async () => {
+      const bar = new WatchlistBar(mockPaintManager, mockFilterManager);
+      mockPaintManager.summarizeBuckets.mockResolvedValue(createBucketSummary());
+
+      await bar.refresh();
+      mockRootEl.html.mockClear();
+
+      let resolveSecond!: (value: BucketSummary) => void;
+      const pending = new Promise<BucketSummary>((resolve) => {
+        resolveSecond = resolve;
+      });
+      mockPaintManager.summarizeBuckets.mockReturnValueOnce(pending);
+
+      const secondRefresh = bar.refresh();
+
+      expect(mockRootEl.html).not.toHaveBeenCalledWith('');
+
+      const buckets = new Map<WatchCategoryId, number>();
+      buckets.set(WatchCategoryId.SET_JOURNAL, 42);
+      resolveSecond(createBucketSummary({ buckets }));
+      await secondRefresh;
+
+      const html = contentHtmlCalls()[contentHtmlCalls().length - 1];
+      expect(html).toContain('42');
+      expect(html).toContain(BEM.TOGGLE);
+    });
   });
 
   // ── Refresh event subscriptions ──
@@ -313,6 +352,37 @@ describe('WatchlistBar', () => {
 
       // Only one subscribeMany call for the 8 refresh events
       expect(mockSubscriber.subscribeMany).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  // ── Targeted event refresh ──
+
+  describe('targeted event refresh', () => {
+    it('should summarize and reapply targeted tickers on TICKER_CATEGORY_CHANGED and TICKER_TIMEFRAMES_CHANGED', async () => {
+      const bar = new WatchlistBar(mockPaintManager, mockFilterManager);
+      const handler = captureRefreshHandler(bar);
+
+      for (const event of [
+        { type: DomainEventType.TICKER_CATEGORY_CHANGED, tickers: ['AAPL'] },
+        { type: DomainEventType.TICKER_TIMEFRAMES_CHANGED, ticker: 'AAPL' },
+      ]) {
+        await handler(event);
+
+        expect(mockPaintManager.summarizeBuckets).toHaveBeenCalledWith(['AAPL']);
+        expect(mockFilterManager.reapplyFilters).toHaveBeenCalledWith(['AAPL']);
+
+        jest.clearAllMocks();
+      }
+    });
+
+    it('should full-refresh on TICKER_CHANGED', async () => {
+      const bar = new WatchlistBar(mockPaintManager, mockFilterManager);
+      const handler = captureRefreshHandler(bar);
+
+      await handler({ type: DomainEventType.TICKER_CHANGED, ticker: 'AAPL' });
+
+      expect(mockPaintManager.summarizeBuckets.mock.calls[0][0]).toBeUndefined();
+      expect(mockFilterManager.reapplyFilters).toHaveBeenCalledWith(undefined);
     });
   });
 

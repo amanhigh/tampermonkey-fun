@@ -1,5 +1,5 @@
 import { TickerClient, ITickerClient } from '../../src/client/kohan/ticker';
-import { TickerType, TickerState, TickerTrend } from '../../src/models/barkat/market/ticker';
+import { TickerType, TickerState, Trend } from '../../src/models/barkat/market/ticker';
 import { TickerTimeframe } from '../../src/models/barkat/market/timeframe';
 import { Constants } from '../../src/models/shared/constant';
 
@@ -59,7 +59,7 @@ describe('TickerClient', () => {
           timeframes: [TickerTimeframe.MN, TickerTimeframe.WK, TickerTimeframe.DL],
           type: TickerType.EQUITY,
           state: TickerState.WATCHED,
-          trend: TickerTrend.UPTREND,
+          trend: Trend.UPTREND,
           last_opened_at: '2026-05-05T10:30:00Z',
           is_fno: true,
           created_at: '2026-05-05T10:30:01Z',
@@ -75,7 +75,7 @@ describe('TickerClient', () => {
         timeframes: [TickerTimeframe.MN, TickerTimeframe.WK, TickerTimeframe.DL],
         type: TickerType.EQUITY,
         state: TickerState.WATCHED,
-        trend: TickerTrend.UPTREND,
+        trend: Trend.UPTREND,
         last_opened_at: '2026-05-05T10:30:00Z',
         is_fno: true,
       });
@@ -89,7 +89,7 @@ describe('TickerClient', () => {
           timeframes: [TickerTimeframe.MN, TickerTimeframe.WK, TickerTimeframe.DL],
           type: TickerType.EQUITY,
           state: TickerState.WATCHED,
-          trend: TickerTrend.UPTREND,
+          trend: Trend.UPTREND,
           last_opened_at: '2026-05-05T10:30:00Z',
           is_fno: true,
         }),
@@ -107,7 +107,7 @@ describe('TickerClient', () => {
           timeframes: [TickerTimeframe.MN],
           type: TickerType.EQUITY,
           state: TickerState.WATCHED,
-          trend: TickerTrend.UPTREND,
+          trend: Trend.UPTREND,
           last_opened_at: '2026-05-05T10:30:00Z',
         })
       ).rejects.toThrow('Failed to create ticker: 409 Conflict: Ticker already exists');
@@ -118,7 +118,7 @@ describe('TickerClient', () => {
     it('should GET encoded ticker path, hydrate Ticker, and expose qualifiedName', async () => {
       const apiEnvelope = {
         status: 'success',
-        data: { ticker: 'MCX', exchange: 'NSE', timeframes: ['MN'], type: TickerType.EQUITY, state: TickerState.WATCHED, trend: TickerTrend.UPTREND, last_opened_at: '2026-05-05T10:30:00Z', is_fno: false, created_at: '', updated_at: '' },
+        data: { ticker: 'MCX', exchange: 'NSE', timeframes: ['MN'], type: TickerType.EQUITY, state: TickerState.WATCHED, trend: Trend.UPTREND, last_opened_at: '2026-05-05T10:30:00Z', is_fno: false, created_at: '', updated_at: '' },
       };
 
       mockMakeRequest.mockResolvedValue(apiEnvelope as any);
@@ -147,7 +147,7 @@ describe('TickerClient', () => {
         timeframes: ['YR', 'SMN', 'TMN', 'MN', 'WK'] as any[],
         type: TickerType.EQUITY as any,
         state: TickerState.WATCHED as any,
-        trend: TickerTrend.UPTREND as any,
+        trend: Trend.UPTREND as any,
         is_fno: false,
         last_opened_at: '',
         created_at: '',
@@ -178,7 +178,7 @@ describe('TickerClient', () => {
           timeframes: ['YR', 'SMN', 'TMN', 'MN', 'WK'],
           type: TickerType.EQUITY,
           state: TickerState.READY,
-          trend: TickerTrend.UPTREND,
+          trend: Trend.UPTREND,
           is_fno: false,
         }),
       });
@@ -192,7 +192,7 @@ describe('TickerClient', () => {
         timeframes: ['YR', 'SMN', 'TMN', 'MN', 'WK'] as any[],
         type: TickerType.EQUITY as any,
         state: TickerState.WATCHED as any,
-        trend: TickerTrend.UPTREND as any,
+        trend: Trend.UPTREND as any,
         is_fno: true,
         last_opened_at: '',
         created_at: '',
@@ -217,7 +217,7 @@ describe('TickerClient', () => {
           timeframes: ['YR', 'SMN', 'TMN', 'MN', 'WK'],
           type: TickerType.EQUITY,
           state: TickerState.WATCHED,
-          trend: TickerTrend.UPTREND,
+          trend: Trend.UPTREND,
           is_fno: false,
         }),
       });
@@ -279,7 +279,7 @@ describe('TickerClient', () => {
     it('should fetch one page and return TickerListResponse with metadata', async () => {
       const page = Array.from({ length: 3 }, (_, i) => ({
         ticker: `T${i}`, exchange: '', timeframes: ['MN'] as any, type: TickerType.EQUITY as any,
-        state: TickerState.WATCHED as any, trend: TickerTrend.UPTREND as any, last_opened_at: '', is_fno: false,
+        state: TickerState.WATCHED as any, trend: Trend.UPTREND as any, last_opened_at: '', is_fno: false,
         created_at: '', updated_at: '',
       }));
       mockMakeRequest.mockResolvedValue({
@@ -317,7 +317,7 @@ describe('TickerClient', () => {
         exchange: 'NSE',
         type: TickerType.EQUITY,
         state: TickerState.WATCHED,
-        trend: TickerTrend.UPTREND,
+        trend: Trend.UPTREND,
         'is-fno': true,
         'opened-after': '2026-01-01',
         'sort-by': 'ticker',
@@ -390,7 +390,7 @@ describe('TickerClient', () => {
           timeframes: [TickerTimeframe.MN],
           type: TickerType.EQUITY,
           state: TickerState.WATCHED,
-          trend: TickerTrend.UPTREND,
+          trend: Trend.UPTREND,
           last_opened_at: '2026-05-05T10:30:00Z',
         })
       ).rejects.toThrow('Failed to create ticker: 503 Service Unavailable');
@@ -412,7 +412,7 @@ describe('TickerClient', () => {
 
     it('should wrap update ticker errors from PUT after successful GET', async () => {
       mockMakeRequest
-        .mockResolvedValueOnce({ status: 'success', data: { ticker: 'MCX', exchange: 'NSE', timeframes: ['MN'], type: TickerType.EQUITY, state: TickerState.WATCHED, trend: TickerTrend.UPTREND, is_fno: false, last_opened_at: '', created_at: '', updated_at: '' } } as any)
+        .mockResolvedValueOnce({ status: 'success', data: { ticker: 'MCX', exchange: 'NSE', timeframes: ['MN'], type: TickerType.EQUITY, state: TickerState.WATCHED, trend: Trend.UPTREND, is_fno: false, last_opened_at: '', created_at: '', updated_at: '' } } as any)
         .mockRejectedValueOnce(new Error('500 Server Error'));
 
       await expect(

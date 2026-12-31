@@ -3,7 +3,8 @@ import { ITimeFrameManager } from '../../../src/manager/barkat/market/timeframe'
 import { IBarkatManager } from '../../../src/manager/barkat/market/barkat';
 import { IDomManager } from '../../../src/manager/presentation/dom';
 import { TimeframeInfo, TickerTimeframe } from '../../../src/models/barkat/market/timeframe';
-import { BarkatStatus, BarkatTickerAnalysis, BarkatTimeframe, BarkatTrend } from '../../../src/models/barkat/market/analysis';
+import { BarkatStatus, BarkatTickerAnalysis, BarkatTimeframe } from '../../../src/models/barkat/market/analysis';
+import { Trend } from '../../../src/models/barkat/market/ticker';
 import { ISubscriber } from '../../../src/manager/core/event_bus';
 import { DomainEventType } from '../../../src/models/barkat/domain_event';
 import { Notifier } from '../../../src/util/notify';
@@ -388,14 +389,14 @@ function selectionOf(
 function buildAnalysis(
   ticker: string,
   statuses: Partial<Record<TickerTimeframe, BarkatStatus>> = {},
-  trends: Partial<Record<TickerTimeframe, BarkatTrend>> = {}
+  trends: Partial<Record<TickerTimeframe, Trend>> = {}
 ): BarkatTickerAnalysis {
   return {
     ticker,
     timeframes: ASSESSED.map((timeframe) => ({
       timeframe,
       status: statuses[timeframe] ?? 'pass',
-      trend: trends[timeframe] ?? 'consolidation',
+      trend: trends[timeframe] ?? Trend.SIDEWAYS,
     })),
   };
 }
@@ -767,7 +768,7 @@ describe('TimeFrameBar', () => {
 
         const state = chipState(TickerTimeframe.TMN);
         expect(state.title).toBe(expectedTitle);
-        expect(trendState(TickerTimeframe.TMN).title).toBe('consolidation');
+        expect(trendState(TickerTimeframe.TMN).title).toBe(Trend.SIDEWAYS);
         if (expectedBadge) {
           expect(state.badge).toBe(expectedBadge);
         } else {
@@ -792,7 +793,7 @@ describe('TimeFrameBar', () => {
       for (const code of ASSESSED) {
         expect(chipState(code).badge).toBeNull();
         expect(chipState(code).title).toContain('Trend:');
-        expect(trendState(code).title).toBe('consolidation');
+        expect(trendState(code).title).toBe(Trend.SIDEWAYS);
         expect(chipEl(code).append).not.toHaveBeenCalled();
       }
       for (const code of [TickerTimeframe.YR, TickerTimeframe.DL]) {
@@ -835,20 +836,20 @@ describe('TimeFrameBar', () => {
       // Unselected fail rows retain the trend title/token without a mismatch badge
       expect(chipState(TickerTimeframe.SMN).badge).toBeNull();
       expect(chipState(TickerTimeframe.SMN).title).toBe('\u274C Barkat: fail\n\u27A1\uFE0F Trend: Consolidation');
-      expect(trendState(TickerTimeframe.SMN).title).toBe('consolidation');
+      expect(trendState(TickerTimeframe.SMN).title).toBe(Trend.SIDEWAYS);
     });
 
     it('should map each trend to its own marker token and readable title', async () => {
       mockBarkatManager.getTickerAnalysis.mockResolvedValue(buildAnalysis('AAPL', {}, {
-        [TickerTimeframe.SMN]: 'uptrend',
-        [TickerTimeframe.TMN]: 'downtrend',
+        [TickerTimeframe.SMN]: Trend.UPTREND,
+        [TickerTimeframe.TMN]: Trend.DOWNTREND,
       }));
       const bar = createBar();
       await bar.refresh();
       const cases = [
-        [TickerTimeframe.SMN, 'uptrend', 'Uptrend', '\u{1F4C8}'],
-        [TickerTimeframe.TMN, 'downtrend', 'Downtrend', '\u{1F4C9}'],
-        [TickerTimeframe.MN, 'consolidation', 'Consolidation', '\u27A1\uFE0F'],
+        [TickerTimeframe.SMN, Trend.UPTREND, 'Uptrend', '\u{1F4C8}'],
+        [TickerTimeframe.TMN, Trend.DOWNTREND, 'Downtrend', '\u{1F4C9}'],
+        [TickerTimeframe.MN, Trend.SIDEWAYS, 'Consolidation', '\u27A1\uFE0F'],
       ] as const;
       for (const [code, trend, readable, emoji] of cases) {
         expect(trendState(code).title).toBe(trend);
@@ -904,7 +905,7 @@ describe('TimeFrameBar', () => {
       await pending;
 
       expect(chipState(TickerTimeframe.TMN).badge).toBe(BEM.BADGE_FAIL);
-      expect(trendState(TickerTimeframe.TMN).title).toBe('consolidation');
+      expect(trendState(TickerTimeframe.TMN).title).toBe(Trend.SIDEWAYS);
       expect(mockMarkerEl.remove).toHaveBeenCalled();
       expect(rootAttrs.get('aria-busy')).toBe('false');
 
@@ -951,7 +952,7 @@ describe('TimeFrameBar', () => {
 
       expect(chipState(TickerTimeframe.TMN).badge).toBeNull();
       expect(chipState(TickerTimeframe.TMN).title).toBe('\u2705 Barkat: pass\n\u27A1\uFE0F Trend: Consolidation');
-      expect(trendState(TickerTimeframe.TMN).title).toBe('consolidation');
+      expect(trendState(TickerTimeframe.TMN).title).toBe(Trend.SIDEWAYS);
     });
   });
 
